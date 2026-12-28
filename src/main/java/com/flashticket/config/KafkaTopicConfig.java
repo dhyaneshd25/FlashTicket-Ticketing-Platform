@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.kafka.core.KafkaAdmin;
 
 /**
@@ -27,8 +28,8 @@ public class KafkaTopicConfig {
     private String notificationTopic;
 
     @Bean
-    public KafkaAdmin kafkaAdmin(KafkaProperties properties) {
-        KafkaAdmin admin = new KafkaAdmin(properties.buildAdminProperties());
+    public KafkaAdmin kafkaAdmin(KafkaProperties properties, SslBundles sslBundles) {
+        KafkaAdmin admin = new KafkaAdmin(properties.buildAdminProperties(sslBundles));
         admin.setFatalIfBrokerNotAvailable(false);
         admin.setOperationTimeout(3);
         return admin;

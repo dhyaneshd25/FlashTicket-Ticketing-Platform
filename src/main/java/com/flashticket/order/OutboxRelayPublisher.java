@@ -35,7 +35,8 @@ public class OutboxRelayPublisher {
     @Scheduled(fixedDelay = 500) // poll twice a second; tune based on Kafka Connect/Debezium availability
     @Transactional
     public void relayPendingEvents() {
-        List<OutboxEvent> pending = outboxEventRepository.findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
+        List<OutboxEvent> pending = outboxEventRepository.findTop100ByStatusInOrderByCreatedAtAsc(
+                List.of(OutboxStatus.PENDING, OutboxStatus.FAILED));
 
         for (OutboxEvent event : pending) {
             try {

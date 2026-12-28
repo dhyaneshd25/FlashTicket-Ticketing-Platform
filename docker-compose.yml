@@ -6,14 +6,14 @@ services:
     container_name: flashticket-postgres
     environment:
       POSTGRES_DB: flashticket
-      POSTGRES_USER: flashticket
-      POSTGRES_PASSWORD: flashticket
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "Saibaba25$$"
     ports:
       - "5432:5432"
     volumes:
       - flashticket-postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U flashticket"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
