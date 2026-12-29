@@ -31,7 +31,7 @@ public class KafkaTopicConfig {
     public KafkaAdmin kafkaAdmin(KafkaProperties properties, SslBundles sslBundles) {
         KafkaAdmin admin = new KafkaAdmin(properties.buildAdminProperties(sslBundles));
         admin.setFatalIfBrokerNotAvailable(false);
-        admin.setOperationTimeout(3);
+        admin.setOperationTimeout(30);
         return admin;
     }
 
