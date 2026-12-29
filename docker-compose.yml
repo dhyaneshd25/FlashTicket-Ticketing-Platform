@@ -1,19 +1,19 @@
-version: "3.8"
-
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: flashticket-postgres
-    environment:
-      POSTGRES_DB: flashticket
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: "Saibaba25$$"
+  mongodb:
+    image: mongo:7.0
+    container_name: flashticket-mongodb
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "5432:5432"
+      - "27017:27017"
     volumes:
-      - flashticket-postgres-data:/var/lib/postgresql/data
+      - flashticket-mongodb-data:/data/db
+      - ./src/main/resources/db/seed.js:/seed.js:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet --host localhost:27017 --eval \"try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}).ok }\"",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -66,4 +66,4 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
 
 volumes:
-  flashticket-postgres-data:
+  flashticket-mongodb-data:

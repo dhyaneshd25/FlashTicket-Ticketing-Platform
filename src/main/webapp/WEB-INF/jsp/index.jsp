@@ -8,9 +8,9 @@
 <div class="show-grid">
     <c:forEach var="show" items="${shows}">
         <div class="show-card">
-            <h2>${show.title}</h2>
-            <p class="venue">${show.venue}</p>
-            <p class="show-time">${show.showTime}</p>
+            <h2><c:out value="${show.title}"/></h2>
+            <p class="venue"><c:out value="${show.venue}"/></p>
+            <p class="show-time"><c:out value="${show.showTime}"/></p>
             <p class="ticket-price">🎟️ <strong>$${show.price != null ? show.price : '50.00'}</strong> <small class="text-muted">/ seat</small></p>
             <p class="seats-left">
                 <c:choose>

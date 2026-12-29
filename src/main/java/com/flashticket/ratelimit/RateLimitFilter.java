@@ -4,15 +4,17 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 /**
@@ -21,6 +23,7 @@ import java.util.Collections;
  * purchase-attempt endpoints to stop bots from exhausting inventory before
  * real users can check out.
  */
+@Slf4j
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
@@ -29,6 +32,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     @Value("${flashticket.ratelimit.max-purchase-attempts-per-minute}")
     private int maxAttemptsPerMinute;
+
+    @Value("${flashticket.redis.kafka.enabled:false}")
+    private boolean redisKafkaEnabled;
 
     private static final long WINDOW_MS = 60_000L;
 
@@ -42,7 +48,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // Only gate purchase-attempt endpoints; everything else passes through.
-        return !(request.getRequestURI().startsWith("/api/orders") && "POST".equalsIgnoreCase(request.getMethod()));
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return !redisKafkaEnabled
+                || !((path.equals("/api/orders") || path.startsWith("/api/orders/"))
+                && "POST".equalsIgnoreCase(request.getMethod()));
     }
 
     @Override
@@ -52,13 +61,23 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String identity = resolveIdentity(request);
         String key = "ratelimit:purchase:" + identity;
 
-        Long allowed = redisTemplate.execute(
-                script,
-                Collections.singletonList(key),
-                String.valueOf(WINDOW_MS),
-                String.valueOf(maxAttemptsPerMinute),
-                String.valueOf(System.currentTimeMillis())
-        );
+        Long allowed;
+        try {
+            allowed = redisTemplate.execute(
+                    script,
+                    Collections.singletonList(key),
+                    String.valueOf(WINDOW_MS),
+                    String.valueOf(maxAttemptsPerMinute),
+                    String.valueOf(System.currentTimeMillis())
+            );
+        } catch (Exception e) {
+            log.warn("Rate limiter unavailable for key={}: {}", key, e.getMessage());
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"status\":503,\"message\":\"Rate limiter temporarily unavailable. Please try again.\"}");
+            response.getWriter().flush();
+            return;
+        }
 
         if (allowed != null && allowed == 1L) {
             filterChain.doFilter(request, response);
@@ -67,13 +86,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // added to HTTP after the Servlet API's status constants were fixed),
             // so the literal code is used directly.
             response.setStatus(429);
-            response.getWriter().write("Too many purchase attempts. Please slow down.");
+            response.setContentType("application/json");
+            response.getWriter().write("{\"status\":429,\"message\":\"Too many purchase attempts. Please slow down.\"}");
             response.getWriter().flush();
         }
     }
 
     private String resolveIdentity(HttpServletRequest request) {
         // Prefer authenticated principal; fall back to client IP for anonymous/bot traffic.
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            return auth.getName();
+        }
         if (request.getUserPrincipal() != null) {
             return request.getUserPrincipal().getName();
         }

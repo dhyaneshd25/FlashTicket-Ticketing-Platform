@@ -1,9 +1,10 @@
 package com.flashticket.order;
 
 import com.flashticket.common.BaseEntity;
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.util.UUID;
 
@@ -15,28 +16,19 @@ import java.util.UUID;
  */
 @Getter
 @Setter
-@Entity
-@Table(name = "outbox_events")
+@Document(collection = "outbox_events")
 public class OutboxEvent extends BaseEntity {
 
     @Id
-    @GeneratedValue
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
-    @Column(nullable = false)
     private String aggregateType;
 
-    @Column(nullable = false)
     private String aggregateId;
 
-    @Column(nullable = false)
     private String eventType;
 
-    @Lob
-    @Column(nullable = false)
     private String payload;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private OutboxStatus status = OutboxStatus.PENDING;
 }

@@ -20,7 +20,7 @@ public enum Role {
         try {
             return Role.valueOf(normalized);
         } catch (IllegalArgumentException e) {
-            return ROLE_USER;
+            throw new IllegalArgumentException("Invalid role: " + roleStr);
         }
     }
 }

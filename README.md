@@ -1,7 +1,7 @@
 # FlashTicket
 
 High-Throughput Event Ticketing & Flash Sale Platform — a **modular monolith**
-built with Java 17, Spring Boot 3, Redis (Redisson), Apache Kafka, PostgreSQL,
+built with Java 17, Spring Boot 3, MongoDB, Redis (Redisson), Apache Kafka,
 and a server-rendered **JSP** frontend.
 
 See `flashticket-architecture.md` (shared earlier) for the full design
@@ -19,7 +19,7 @@ Install these before anything else:
 | Maven | 3.9+ | `mvn -version` |
 | Docker + Docker Compose | recent | `docker --version` / `docker compose version` |
 
-You do **not** need to install Postgres, Redis, or Kafka locally — Docker
+You do **not** need to install MongoDB, Redis, or Kafka locally — Docker
 Compose runs all three for you.
 
 ---
@@ -29,7 +29,7 @@ Compose runs all three for you.
 ```
 flashticket/
 ├── pom.xml                          # Maven build (WAR packaging — needed for JSP)
-├── docker-compose.yml                # Postgres + Redis + Kafka + Zookeeper + Kafka UI
+├── docker-compose.yml                # MongoDB + Redis + Kafka + Zookeeper + Kafka UI
 ├── src/main/java/com/flashticket/
 │   ├── FlashTicketApplication.java
 │   ├── config/                      # Redis, Kafka topics, Security, MVC/JSP wiring
@@ -44,7 +44,7 @@ flashticket/
 ├── src/main/resources/
 │   ├── application.yml
 │   ├── scripts/sliding_window_rate_limiter.lua
-│   ├── db/seed.sql                  # sample event to buy tickets against
+│   ├── db/seed.js                   # sample shows to buy tickets against
 │   └── static/{css,js}
 └── src/main/webapp/WEB-INF/jsp/     # JSP frontend views
 ```
@@ -53,22 +53,83 @@ flashticket/
 
 ## 3. First-time setup
 
-**Step 1 — Start the infrastructure (Postgres, Redis, Kafka):**
+**Step 1 — Start the infrastructure (MongoDB, Redis, Kafka):**
 
-You can start the services either via the local Windows scripts or via Docker:
+Start the services with Docker Compose:
 
-*Option A — Local Windows (Recommended, zero virtualization overhead):*
 ```cmd
-start-dev-environment.bat
-```
-*(To stop services later, run `stop-dev-environment.bat`)*
-
-*Option B — Docker Compose (Requires Intel VT-x enabled in BIOS and WSL2):*
-```bash
-cd flashticket
 docker compose up -d
 ```
-All services should show `healthy` or `running`.
+
+MongoDB runs as a single-node replica set because the transactional outbox
+requires MongoDB transactions. If not using Docker, configure your MongoDB
+instance as a replica set named `rs0` and set `MONGODB_URI`.
+The default URI is `mongodb://localhost:27017/flashticket?replicaSet=rs0`.
+Existing PostgreSQL data is not copied automatically.
+
+### Use MongoDB Atlas
+
+1. In Atlas, create a database user with `readWrite` access to `flashticket`.
+2. In **Network Access**, allow connections from your development machine. For
+   deployment, allow the app host's outbound IPs rather than opening access to
+   every IP if your hosting plan provides stable egress addresses.
+3. Copy the Atlas `mongodb+srv` connection string and use the database name
+   `flashticket`. It should have this shape:
+
+   ```text
+   mongodb+srv://DB_USER:URL_ENCODED_PASSWORD@CLUSTER_HOST/flashticket?retryWrites=true&w=majority&authSource=admin&appName=FlashTicket
+   ```
+
+   URL-encode special characters in the database user's password. Do not add
+   the local `replicaSet=rs0` option to an Atlas SRV URI.
+4. Put the complete URI in the ignored `.env` file at the project root:
+
+   ```powershell
+   MONGODB_URI=mongodb+srv://DB_USER:URL_ENCODED_PASSWORD@CLUSTER_HOST/flashticket?retryWrites=true&w=majority&authSource=admin&appName=FlashTicket
+   ```
+
+   Spring Boot imports this file automatically when you run the app from the
+   project root:
+
+   ```powershell
+   mvn spring-boot:run
+   ```
+
+   Replace the placeholders with the values from Atlas. On Render, add the
+   complete URI as the `MONGODB_URI` environment variable in the service's
+   environment settings. The Atlas cluster supports the replica-set
+   transactions required by the order/outbox flow.
+
+When using Atlas locally, seed shows with `seed-show.bat` (requires `mongosh`
+installed on Windows); the script uses `MONGODB_URI` when it is set. Redis and
+Kafka are separate dependencies and must also be reachable by the app.
+
+### Configure hosted services (for example, Render)
+
+In the web service's **Environment** settings, add the following variables
+from your Redis and Kafka providers. Do not commit credentials:
+
+| Variable | Value |
+|---|---|
+| `MONGODB_URI` | Atlas URI, including the `flashticket` database name |
+| `REDIS_HOST` | Redis provider hostname only (no scheme) |
+| `REDIS_PORT` | Redis provider port |
+| `REDIS_PASSWORD` | Redis access password/token; leave empty only if provider requires no authentication |
+| `REDIS_SSL` | `true` when the Redis provider requires TLS (common for hosted Redis); otherwise `false` |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka bootstrap host and port, without a protocol prefix |
+| `KAFKA_SECURITY_PROTOCOL` | `SASL_SSL` for hosted TLS/SASL brokers, or `PLAINTEXT` only for a trusted private network |
+| `KAFKA_SASL_MECHANISM` | Provider's mechanism, commonly `PLAIN` |
+| `KAFKA_SASL_JAAS_CONFIG` | For PLAIN: `org.apache.kafka.common.security.plain.PlainLoginModule required username="KEY" password="SECRET";` |
+| `FLASHTICKET_REDIS_KAFKA_ENABLED` | `true` to enable Redis/Kafka; `false` to start the web app without connecting to them (default) |
+
+Use the exact hostname, port, TLS, and authentication values supplied by each
+provider. Keep `.env` for local development; Render does not read that file.
+The app's HTTP port uses Render's `PORT` automatically, with `8080` as the
+local default. Once all variables are saved, redeploy/restart the service.
+When the flag is `false`, the app still starts and serves non-booking pages,
+but booking, seat availability, payments, and the simulation API are
+unavailable. The flag only controls the app's client connections; it does not
+start or stop Redis/Kafka server processes.
 
 **Step 2 — Install dependencies and build:**
 
@@ -85,23 +146,16 @@ Resilience4j, JSTL, etc.) and compiles the project into `target/flashticket.war`
 mvn spring-boot:run
 ```
 
-The app starts on **http://localhost:8080**. On first boot, Hibernate
-(`ddl-auto: update`) creates the tables automatically — you don't need to run
-any migration tool.
+The app starts on **http://localhost:8080**. MongoDB creates collections and
+indexes as the application writes its data.
 
 **Step 4 — Seed a sample show to buy tickets against:**
 
-Run the helper script:
+Run the helper script (requires Docker Compose services to be running):
 ```cmd
 seed-show.bat
 ```
-Or via Docker:
-```bash
-docker exec -i flashticket-postgres psql -U flashticket -d flashticket < src/main/resources/db/seed.sql
-```
-
-(Or run that SQL file with any Postgres client pointed at
-`postgresql://flashticket:flashticket@localhost:5432/flashticket`.)
+Demo user accounts are created automatically when the app starts.
 
 **Step 5 — Restart the app** so the new show gets seeded into Redis's
 availability counter:
@@ -141,9 +195,8 @@ Click "View & Buy" to open the seat-purchase page and click **Buy Now**. This:
 mvn test
 ```
 
-Integration tests use **Testcontainers**, which will spin up throwaway
-Postgres/Kafka containers automatically (Docker must be running for these to
-pass — no need to have `docker compose up` running separately for tests).
+There are currently no test source files in the project. Docker must be
+available to run the local Compose services.
 
 ---
 
@@ -151,9 +204,7 @@ pass — no need to have `docker compose up` running separately for tests).
 
 - **Docker Desktop fails to start ("Virtual Machine Platform not enabled" / WSL error):**
   Docker on Windows requires hardware virtualization (Intel VT-x / AMD-V) to be
-  enabled in your computer's BIOS/UEFI settings. If hardware virtualization is disabled,
-  use the provided `start-dev-environment.bat` script to run Postgres, Redis, and Kafka
-  natively on Windows without needing Docker or a virtual machine.
+  enabled in your computer's BIOS/UEFI settings.
 - **JSPs return 404 or don't reflect changes:** JSP compilation happens via
   the embedded Jasper compiler at request time when
   `server.servlet.jsp.init-parameters.development=true` (already set in
@@ -163,7 +214,9 @@ pass — no need to have `docker compose up` running separately for tests).
   make sure you didn't change the `packaging` in `pom.xml` away from `war` —
   JSP support depends on it.
 - **Orders stay `PENDING_PAYMENT` forever:** check `docker compose logs kafka`
-  and confirm the app logs show `OutboxRelayPublisher` dispatching events; if
+  and `docker compose logs mongodb`, and verify `MONGODB_URI` includes the
+  correct replica-set configuration for the transactional outbox.
+  Also confirm the app logs show `OutboxRelayPublisher` dispatching events; if
   Kafka isn't reachable, the Outbox rows will sit as `PENDING`/`FAILED` and
   retry automatically once Kafka is back up.
 
@@ -182,8 +235,7 @@ things to build out:
 - **Payment gateway:** `PaymentService.chargeCustomer()` is a stub that
   always succeeds. Swap in a real client (Stripe, Razorpay, etc.).
 - **Outbox relay:** currently a polling publisher (`@Scheduled` every
-  500ms). For higher volume, replace with **Debezium** via Kafka Connect
-  reading Postgres's WAL, as described in the architecture doc.
+  500ms). For higher volume, consider MongoDB change streams.
 - **Seat-level selection:** `InventoryService.reserveSpecificSeat()` exists
   for assigned-seating shows but isn't wired into the frontend yet — the
   current UI only does "any N seats" via the atomic counter path.

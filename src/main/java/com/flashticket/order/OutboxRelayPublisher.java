@@ -3,10 +3,10 @@ package com.flashticket.order;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -24,6 +24,7 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "flashticket.redis.kafka.enabled", havingValue = "true")
 public class OutboxRelayPublisher {
 
     private final OutboxEventRepository outboxEventRepository;
@@ -33,7 +34,6 @@ public class OutboxRelayPublisher {
     private String orderCreatedTopic;
 
     @Scheduled(fixedDelay = 500) // poll twice a second; tune based on Kafka Connect/Debezium availability
-    @Transactional
     public void relayPendingEvents() {
         List<OutboxEvent> pending = outboxEventRepository.findTop100ByStatusInOrderByCreatedAtAsc(
                 List.of(OutboxStatus.PENDING, OutboxStatus.FAILED));

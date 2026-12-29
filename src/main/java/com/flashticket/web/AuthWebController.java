@@ -17,7 +17,7 @@ public class AuthWebController {
             @RequestParam(required = false) String registered,
             @RequestParam(required = false) String loggedOut,
             Model model) {
-        model.addAttribute("redirect", redirect != null ? redirect : "");
+        model.addAttribute("redirect", sanitizeRedirect(redirect));
         model.addAttribute("registered", registered != null);
         model.addAttribute("loggedOut", loggedOut != null);
         return "login";
@@ -27,8 +27,19 @@ public class AuthWebController {
     public String registerPage(
             @RequestParam(required = false) String redirect,
             Model model) {
-        model.addAttribute("redirect", redirect != null ? redirect : "");
+        model.addAttribute("redirect", sanitizeRedirect(redirect));
         return "register";
+    }
+
+    private String sanitizeRedirect(String redirect) {
+        if (redirect == null || redirect.isBlank()) {
+            return "";
+        }
+        String trimmed = redirect.trim();
+        if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.contains("\\")) {
+            return "";
+        }
+        return trimmed;
     }
 
     @GetMapping("/logout")

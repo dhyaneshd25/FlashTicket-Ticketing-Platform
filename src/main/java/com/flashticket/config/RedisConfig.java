@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.RedisPassword;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -16,7 +18,7 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 /**
  * Redis is the concurrency guard layer: Redisson distributed locks +
  * atomic counters absorb the flash-sale write spike before anything
- * reaches Postgres.
+ * Reaches MongoDB.
  */
 @Configuration
 public class RedisConfig {
@@ -27,20 +29,38 @@ public class RedisConfig {
     @Value("${spring.data.redis.port}")
     private int redisPort;
 
+    @Value("${spring.data.redis.password:}")
+    private String redisPassword;
+
+    @Value("${flashticket.redis.ssl:false}")
+    private boolean redisSsl;
+
     @Bean
     public RedissonClient redissonClient() {
         Config config = new Config();
         config.setLazyInitialization(true);
-        config.useSingleServer()
-                .setAddress("redis://" + redisHost + ":" + redisPort)
+        var serverConfig = config.useSingleServer()
+                .setAddress((redisSsl ? "rediss://" : "redis://") + redisHost + ":" + redisPort)
                 .setConnectionPoolSize(64)
                 .setConnectionMinimumIdleSize(8);
+        if (!redisPassword.isBlank()) {
+            serverConfig.setPassword(redisPassword);
+        }
         return Redisson.create(config);
     }
 
     @Bean
     public LettuceConnectionFactory redisConnectionFactory() {
-        return new LettuceConnectionFactory(new RedisStandaloneConfiguration(redisHost, redisPort));
+        RedisStandaloneConfiguration redisConfig = new RedisStandaloneConfiguration(redisHost, redisPort);
+        if (!redisPassword.isBlank()) {
+            redisConfig.setPassword(RedisPassword.of(redisPassword));
+        }
+        LettuceClientConfiguration.LettuceClientConfigurationBuilder clientConfig =
+                LettuceClientConfiguration.builder();
+        if (redisSsl) {
+            clientConfig.useSsl();
+        }
+        return new LettuceConnectionFactory(redisConfig, clientConfig.build());
     }
 
     /**

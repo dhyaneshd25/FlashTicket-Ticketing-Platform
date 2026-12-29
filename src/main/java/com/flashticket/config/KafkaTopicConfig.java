@@ -8,6 +8,7 @@ import org.springframework.kafka.config.TopicBuilder;
 
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.boot.ssl.SslBundles;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaAdmin;
 
 /**
@@ -16,6 +17,7 @@ import org.springframework.kafka.core.KafkaAdmin;
  * Spring Boot auto-creates them on startup for local development.
  */
 @Configuration
+@ConditionalOnProperty(name = "flashticket.redis.kafka.enabled", havingValue = "true")
 public class KafkaTopicConfig {
 
     @Value("${flashticket.kafka.topics.order-created}")

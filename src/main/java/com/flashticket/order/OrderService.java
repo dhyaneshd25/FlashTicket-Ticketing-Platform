@@ -40,35 +40,55 @@ public class OrderService {
     public Order reserveAndCreateOrder(UUID showId, UUID userId, int seatQuantity, java.util.List<String> seatCodes) {
         String reservationId;
         int effectiveQuantity;
+        java.util.List<String> normalizedCodes = null;
         if (seatCodes != null && !seatCodes.isEmpty()) {
-            effectiveQuantity = seatCodes.size();
-            reservationId = inventoryService.reserveSeats(showId, seatCodes, userId);
+            normalizedCodes = seatCodes.stream()
+                    .filter(code -> code != null && !code.isBlank())
+                    .map(code -> code.trim().toUpperCase())
+                    .distinct()
+                    .sorted()
+                    .toList();
+            if (normalizedCodes.size() != seatCodes.size()) {
+                throw new com.flashticket.common.SeatUnavailableException("Seat selections must be non-empty and unique");
+            }
+            effectiveQuantity = normalizedCodes.size();
+            reservationId = inventoryService.reserveSeats(showId, normalizedCodes, userId);
         } else {
             effectiveQuantity = Math.max(1, seatQuantity);
             reservationId = inventoryService.reserveSeatCount(showId, userId, effectiveQuantity);
         }
 
-        BigDecimal pricePerSeat = eventShowRepository.findById(showId)
-                .map(com.flashticket.inventory.EventShow::getPrice)
-                .orElse(DEFAULT_PRICE_PER_SEAT);
+        try {
+            BigDecimal pricePerSeat = eventShowRepository.findById(showId)
+                    .map(com.flashticket.inventory.EventShow::getPrice)
+                    .orElse(DEFAULT_PRICE_PER_SEAT);
 
-        Order order = new Order();
-        order.setShowId(showId);
-        order.setUserId(userId);
-        order.setReservationId(reservationId);
-        order.setSeatQuantity(effectiveQuantity);
-        if (seatCodes != null && !seatCodes.isEmpty()) {
-            order.setSeatCodes(String.join(",", seatCodes));
+            Order order = new Order();
+            order.setShowId(showId);
+            order.setUserId(userId);
+            order.setReservationId(reservationId);
+            order.setSeatQuantity(effectiveQuantity);
+            if (normalizedCodes != null && !normalizedCodes.isEmpty()) {
+                order.setSeatCodes(String.join(",", normalizedCodes));
+            }
+            order.setTotalAmount(pricePerSeat.multiply(BigDecimal.valueOf(effectiveQuantity)));
+            order.setStatus(OrderStatus.PENDING_PAYMENT);
+            order = orderRepository.save(order);
+
+            publishOrderCreatedOutboxEvent(order);
+
+            log.info("Order {} created (PENDING_PAYMENT) for show={} user={} seats={}",
+                    order.getId(), showId, userId, order.getSeatCodes() != null ? order.getSeatCodes() : effectiveQuantity);
+            return order;
+        } catch (RuntimeException e) {
+            try {
+                inventoryService.releaseReservation(showId, reservationId);
+            } catch (Exception releaseEx) {
+                log.error("Failed to release Redis reservation {} after order creation error for show={}",
+                        reservationId, showId, releaseEx);
+            }
+            throw e;
         }
-        order.setTotalAmount(pricePerSeat.multiply(BigDecimal.valueOf(effectiveQuantity)));
-        order.setStatus(OrderStatus.PENDING_PAYMENT);
-        order = orderRepository.save(order);
-
-        publishOrderCreatedOutboxEvent(order);
-
-        log.info("Order {} created (PENDING_PAYMENT) for show={} user={} seats={}",
-                order.getId(), showId, userId, order.getSeatCodes() != null ? order.getSeatCodes() : effectiveQuantity);
-        return order;
     }
 
     @Transactional

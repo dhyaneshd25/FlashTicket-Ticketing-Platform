@@ -2,6 +2,7 @@ package com.flashticket.inventory;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -9,12 +10,13 @@ import org.springframework.stereotype.Component;
 /**
  * On startup, seeds Redis's per-show available-seat counters from the
  * database. This is the "source of truth on boot, cache thereafter" split:
- * Postgres owns durable state, Redis owns the hot-path concurrency guard
+ * MongoDB owns durable state, Redis owns the hot-path concurrency guard
  * for as long as the app is running.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "flashticket.redis.kafka.enabled", havingValue = "true")
 public class RedisInventorySeeder {
 
     private final EventShowRepository eventShowRepository;

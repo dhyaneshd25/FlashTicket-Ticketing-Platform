@@ -8,8 +8,8 @@
 
     <div class="event-hero-header">
         <div>
-            <h1>${show.title}</h1>
-            <p class="venue">📍 ${show.venue} &middot; 📅 ${show.showTime}</p>
+            <h1><c:out value="${show.title}"/></h1>
+            <p class="venue">📍 <c:out value="${show.venue}"/> &middot; 📅 <c:out value="${show.showTime}"/></p>
         </div>
         <div class="header-badges">
             <span class="price-chip">$${show.price != null ? show.price : '50.00'} <small>/ seat</small></span>
@@ -60,7 +60,7 @@
                 <div class="matrix-scroll-wrapper">
                     <div id="seatMatrixGrid" class="seat-grid-container">
                         <div class="matrix-loading">
-                            <span class="spinner"></span> Loading real-time seat availability from Redis & PostgreSQL...
+                            <span class="spinner"></span> Loading real-time seat availability from Redis &amp; MongoDB...
                         </div>
                     </div>
                 </div>

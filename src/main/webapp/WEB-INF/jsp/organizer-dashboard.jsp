@@ -85,7 +85,7 @@ async function loadShows() {
             tbody.innerHTML = shows.map(s => `
                 <tr>
                     <td><strong>\${escapeHtml(s.title)}</strong><br><small class="text-muted">\${escapeHtml(s.venue || '')}</small></td>
-                    <td>\${new Date(s.showTime).toLocaleString()}</td>
+                    <td>\${s.showTime ? new Date(s.showTime).toLocaleString() : 'N/A'}</td>
                     <td><span class="seats-badge">\${s.availableSeats} / \${s.totalSeats}</span></td>
                     <td><a href="\${contextPath}/events/\${s.id}" class="btn-sm btn-outline">Preview</a></td>
                 </tr>
@@ -127,6 +127,7 @@ async function handleCreateShow(e) {
             alertBox.className = 'alert alert-success';
             alertBox.style.display = 'block';
             document.getElementById('createShowForm').reset();
+            setDefaultShowTime();
             loadShows();
         } else {
             const err = await res.json().catch(() => ({}));
@@ -144,14 +145,17 @@ async function handleCreateShow(e) {
     }
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+function setDefaultShowTime() {
     // Set default datetime picker to tomorrow at 7:00 PM
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(19, 0, 0, 0);
     const isoLocal = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     document.getElementById('showTime').value = isoLocal;
+}
 
+document.addEventListener('DOMContentLoaded', function() {
+    setDefaultShowTime();
     loadShows();
 });
 </script>

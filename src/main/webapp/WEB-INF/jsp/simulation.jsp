@@ -12,7 +12,7 @@
             </div>
             <p class="subtitle">
                 Interactive administrator demonstration of how <strong>Redis In-Memory Atomic Gates</strong>, 
-                <strong>PostgreSQL Transactional Outbox</strong>, and <strong>Apache Kafka Event Streaming</strong> 
+                <strong>MongoDB Transactional Outbox</strong>, and <strong>Apache Kafka Event Streaming</strong> 
                 prevent database crashes and guarantee <strong>zero overselling</strong> during high-traffic flash sales.
             </p>
         </div>
@@ -30,7 +30,7 @@
             <small class="meta-sub" id="telemetryPing">Sub-millisecond memory roundtrip</small>
         </div>
         <div class="stat-card">
-            <span class="stat-label">2. PostgreSQL Outbox Events</span>
+            <span class="stat-label">2. MongoDB Outbox Events</span>
             <span class="stat-value" id="telemetryOutbox">...</span>
             <small class="meta-sub" id="telemetryOutboxPending">0 pending relay / all dispatched</small>
         </div>
@@ -92,12 +92,12 @@
 
             <div class="pipe-arrow" id="arrow-2">&rarr;</div>
 
-            <!-- Node 3: PostgreSQL Transactional Outbox -->
+            <!-- Node 3: MongoDB Transactional Outbox -->
             <div class="pipe-node" id="node-3">
                 <div class="pipe-step-num">Step 3</div>
                 <div class="pipe-icon">🗄️</div>
                 <div class="pipe-title">Transactional Outbox</div>
-                <div class="pipe-tech">PostgreSQL ACID Transaction</div>
+                <div class="pipe-tech">MongoDB Replica-Set Tx</div>
                 <div class="pipe-detail">Order + Outbox in 1 Commit</div>
                 <div class="pipe-metric" id="metric-3">-</div>
             </div>
@@ -153,7 +153,7 @@
     <!-- Simulator Navigation Tabs -->
     <div class="admin-tabs simulation-tabs">
         <button class="tab-btn active" onclick="switchSimTab('burstTab', this)">🚀 Concurrency Burst Stress Test (Why Redis?)</button>
-        <button class="tab-btn" onclick="switchSimTab('outboxTab', this)">🗄️ PostgreSQL Outbox Table (Why Outbox?)</button>
+        <button class="tab-btn" onclick="switchSimTab('outboxTab', this)">🗄️ MongoDB Outbox Collection (Why Outbox?)</button>
         <button class="tab-btn" onclick="switchSimTab('redisTab', this)">⚡ Live Redis Key Inspector</button>
         <button class="tab-btn" onclick="switchSimTab('kafkaTab', this)">📨 Apache Kafka Topic Topology</button>
     </div>
@@ -193,7 +193,7 @@
                     <h4>Why Redis is Required Here:</h4>
                     <ul>
                         <li><strong>In-Memory Atomic Gate:</strong> <code>DECRBY</code> happens in memory (< 1ms). Redis absorbs 10,000+ RPS without database strain.</li>
-                        <li><strong>Prevents Database Death:</strong> Only the 10 winners ever reach PostgreSQL. The other 90 buyers are rejected in memory at the edge.</li>
+                        <li><strong>Prevents Database Death:</strong> Only the 10 winners ever reach MongoDB. The other 90 buyers are rejected in memory at the edge.</li>
                         <li><strong>Distributed Mutex Lock:</strong> Redisson <code>RLock</code> ensures two users never win the exact same seat code.</li>
                     </ul>
                 </div>
@@ -243,12 +243,12 @@
         </div>
     </div>
 
-    <!-- TAB 2: PostgreSQL Transactional Outbox Table (Why Outbox?) -->
+    <!-- TAB 2: MongoDB Transactional Outbox Collection (Why Outbox?) -->
     <div id="outboxTab" class="tab-content">
         <div class="sim-control-card mb-4">
             <div class="flex-between">
                 <div>
-                    <h3>PostgreSQL <code>outbox_events</code> Table (Live Rows)</h3>
+                    <h3>MongoDB <code>outbox_events</code> Collection (Live Documents)</h3>
                     <p class="subtitle">
                         Solves the <strong>Dual-Write Problem</strong>: Orders and Outbox rows commit in a single DB transaction.
                         The Outbox Relay Worker polls rows with status <code>PENDING</code>, publishes to Kafka, and marks them <code>DISPATCHED</code>.
@@ -474,8 +474,8 @@ async function loadLiveOutbox() {
             }
             tbody.innerHTML = rows.map(r => `
                 <tr>
-                    <td><code>\${r.id.substring(0, 8)}...</code></td>
-                    <td>\${escapeHtml(r.aggregateType)} (<code>\${r.aggregateId.substring(0, 8)}...</code>)</td>
+                    <td><code>\${(r.id || '').substring(0, 8)}...</code></td>
+                    <td>\${escapeHtml(r.aggregateType)} (<code>\${escapeHtml((r.aggregateId || '').substring(0, 8))}...</code>)</td>
                     <td><strong>\${escapeHtml(r.eventType)}</strong></td>
                     <td><span class="status-badge \${r.status === 'DISPATCHED' ? 'status-confirmed' : 'status-pending'}">\${r.status}</span></td>
                     <td>\${new Date(r.createdAt).toLocaleString()}</td>
@@ -573,7 +573,7 @@ async function triggerAnimatedTrace() {
                 resEl.textContent = step.keyOrTopic;
 
                 // If step 4 or 5, show the Kafka JSON payload
-                if (step.component === 'KAFKA' || step.component === 'POSTGRESQL_OUTBOX') {
+                if (step.component === 'KAFKA' || step.component === 'MONGODB_OUTBOX') {
                     payloadCard.style.display = 'block';
                     payloadJson.textContent = JSON.stringify({
                         eventId: "evt-" + result.simulationId,

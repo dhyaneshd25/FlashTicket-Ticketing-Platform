@@ -14,11 +14,11 @@
             <h2>Order Summary</h2>
             <div class="summary-item">
                 <span class="label">Event:</span>
-                <span class="value"><strong>${show != null ? show.title : 'Event Show'}</strong></span>
+                <span class="value"><strong><c:out value="${show != null ? show.title : 'Event Show'}"/></strong></span>
             </div>
             <div class="summary-item">
                 <span class="label">Venue:</span>
-                <span class="value">${show != null ? show.venue : 'Main Arena'}</span>
+                <span class="value"><c:out value="${show != null ? show.venue : 'Main Arena'}"/></span>
             </div>
             <div class="summary-item">
                 <span class="label">Date &amp; Time:</span>
@@ -31,7 +31,7 @@
                     <strong>${order.seatQuantity} seat(s)</strong>
                     <c:if test="${order.seatCodes != null && !order.seatCodes.isEmpty()}">
                         <div class="summary-seat-pills">
-                            <span class="seat-badge-pill">🪑 ${order.seatCodes}</span>
+                            <span class="seat-badge-pill">🪑 <c:out value="${order.seatCodes}"/></span>
                         </div>
                     </c:if>
                 </span>
@@ -121,9 +121,9 @@
         <p>Payment of <strong>$${order.totalAmount}</strong> was confirmed.</p>
         <div class="ticket-stub">
             <div class="stub-header">⚡ FLASHTICKET DIGITAL PASS</div>
-            <div class="stub-title">${show != null ? show.title : 'Event Show'}</div>
+            <div class="stub-title"><c:out value="${show != null ? show.title : 'Event Show'}"/></div>
             <div class="stub-meta">
-                Seats: ${order.seatQuantity} <c:if test="${order.seatCodes != null && !order.seatCodes.isEmpty()}">(${order.seatCodes})</c:if> &middot; Venue: ${show != null ? show.venue : 'Main Arena'}
+                Seats: ${order.seatQuantity} <c:if test="${order.seatCodes != null && !order.seatCodes.isEmpty()}">(<c:out value="${order.seatCodes}"/>)</c:if> &middot; Venue: <c:out value="${show != null ? show.venue : 'Main Arena'}"/>
             </div>
             <div class="stub-code">PASS-${order.id.toString().substring(0, 8).toUpperCase()}</div>
         </div>

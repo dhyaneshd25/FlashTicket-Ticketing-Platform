@@ -1,40 +1,36 @@
 package com.flashticket.order;
 
 import com.flashticket.common.BaseEntity;
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
+import org.springframework.data.mongodb.core.mapping.FieldType;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
 @Getter
 @Setter
-@Entity
-@Table(name = "orders")
+@Document(collection = "orders")
 public class Order extends BaseEntity {
 
     @Id
-    @GeneratedValue
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
-    @Column(nullable = false)
     private UUID showId;
 
-    @Column(nullable = false)
     private UUID userId;
 
     private String reservationId;
 
-    @Column(nullable = false)
     private int seatQuantity;
 
     private String seatCodes;
 
-    @Column(nullable = false)
+    @Field(targetType = FieldType.DECIMAL128)
     private BigDecimal totalAmount;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private OrderStatus status;
 }

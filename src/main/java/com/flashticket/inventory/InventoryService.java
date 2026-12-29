@@ -9,6 +9,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -39,6 +43,9 @@ public class InventoryService {
     @Value("${flashticket.redis.reservation-ttl-seconds:600}")
     private long reservationTtlSeconds;
 
+    @Value("${flashticket.redis.kafka.enabled:false}")
+    private boolean redisKafkaEnabled;
+
     public InventoryService(
             StringRedisTemplate redisTemplate,
             RedissonClient redissonClient,
@@ -52,8 +59,32 @@ public class InventoryService {
 
     /** Called once when a show goes on sale, to seed the Redis counter from the DB. */
     public void seedAvailability(UUID showId, int availableSeats) {
+        if (!redisKafkaEnabled) {
+            return;
+        }
         // Plain numeric string — DECRBY/INCRBY need this to NOT be JSON-encoded.
         redisTemplate.opsForValue().set(AVAILABLE_COUNT_KEY_PREFIX + showId, String.valueOf(availableSeats));
+    }
+
+    /** Seeds Redis only when absent so concurrent cold-start requests cannot overwrite decrements. */
+    private void ensureCounterSeeded(EventShow show) {
+        String countKey = AVAILABLE_COUNT_KEY_PREFIX + show.getId();
+        Boolean seeded = redisTemplate.opsForValue().setIfAbsent(countKey, String.valueOf(show.getAvailableSeats()));
+        if (Boolean.TRUE.equals(seeded)) {
+            log.info("Auto-seeded Redis availability for show '{}' with {} seats", show.getTitle(), show.getAvailableSeats());
+        }
+    }
+
+    /** Removes the cached Redis counter when a show is deleted. */
+    public void removeAvailability(UUID showId) {
+        if (!redisKafkaEnabled) {
+            return;
+        }
+        try {
+            redisTemplate.delete(AVAILABLE_COUNT_KEY_PREFIX + showId);
+        } catch (Exception e) {
+            log.warn("Failed to remove Redis availability key for deleted show {}: {}", showId, e.getMessage());
+        }
     }
 
     /**
@@ -62,20 +93,23 @@ public class InventoryService {
      * no lock contention.
      */
     public String reserveSeatCount(UUID showId, UUID userId, int seatQuantity) {
+        ensureRedisKafkaEnabled();
         int qty = Math.max(1, seatQuantity);
         String countKey = AVAILABLE_COUNT_KEY_PREFIX + showId;
 
-        // Auto-seed Redis from DB if key is missing (e.g., app restarted or database was seeded)
+        // Auto-seed Redis from DB if key is missing (atomic SETNX prevents overwriting concurrent decrements)
         if (Boolean.FALSE.equals(redisTemplate.hasKey(countKey))) {
-            eventShowRepository.findById(showId).ifPresent(show -> {
-                seedAvailability(showId, show.getAvailableSeats());
-                log.info("Auto-seeded Redis availability for show '{}' with {} seats", show.getTitle(), show.getAvailableSeats());
-            });
+            EventShow show = eventShowRepository.findById(showId)
+                    .orElseThrow(() -> new IllegalArgumentException("Show not found: " + showId));
+            ensureCounterSeeded(show);
         }
 
         Long remaining = redisTemplate.opsForValue().decrement(countKey, qty);
 
-        if (remaining == null || remaining < 0) {
+        if (remaining == null) {
+            throw new IllegalStateException("Unable to reserve seats in Redis for show " + showId);
+        }
+        if (remaining < 0) {
             // Restore the counter — we shouldn't have gone below zero.
             redisTemplate.opsForValue().increment(countKey, qty);
             throw new SeatUnavailableException("Sold out: not enough seats remaining for show " + showId);
@@ -83,10 +117,16 @@ public class InventoryService {
 
         String reservationId = UUID.randomUUID().toString();
         String reservationKey = RESERVATION_KEY_PREFIX + reservationId;
-        redisTemplate.opsForHash().put(reservationKey, "showId", showId.toString());
-        redisTemplate.opsForHash().put(reservationKey, "userId", userId.toString());
-        redisTemplate.opsForHash().put(reservationKey, "seatQuantity", String.valueOf(qty));
-        redisTemplate.expire(reservationKey, Duration.ofSeconds(reservationTtlSeconds));
+        try {
+            redisTemplate.opsForHash().put(reservationKey, "showId", showId.toString());
+            redisTemplate.opsForHash().put(reservationKey, "userId", userId.toString());
+            redisTemplate.opsForHash().put(reservationKey, "seatQuantity", String.valueOf(qty));
+            redisTemplate.expire(reservationKey, Duration.ofSeconds(reservationTtlSeconds));
+        } catch (RuntimeException e) {
+            redisTemplate.delete(reservationKey);
+            redisTemplate.opsForValue().increment(countKey, qty);
+            throw e;
+        }
 
         log.info("Soft-reserved {} seats for show={} user={} reservationId={} remaining={}",
                 qty, showId, userId, reservationId, remaining);
@@ -99,32 +139,35 @@ public class InventoryService {
 
     /**
      * Reserves multiple specific seats chosen from the interactive seat matrix.
-     * Uses distributed locks to protect against concurrent collisions.
+     * Uses distributed locks in canonical sorted order to prevent deadlocks and collisions.
      */
-    public String reserveSeats(UUID showId, java.util.List<String> seatCodes, UUID userId) {
+    public String reserveSeats(UUID showId, List<String> seatCodes, UUID userId) {
+        ensureRedisKafkaEnabled();
         if (seatCodes == null || seatCodes.isEmpty()) {
             return reserveSeatCount(showId, userId, 1);
         }
 
-        java.util.List<String> normalizedSeatCodes = seatCodes.stream()
+        List<String> normalizedSeatCodes = seatCodes.stream()
                 .filter(code -> code != null && !code.isBlank())
                 .map(code -> code.trim().toUpperCase())
                 .distinct()
+                .sorted()
                 .toList();
         if (normalizedSeatCodes.size() != seatCodes.size()) {
             throw new SeatUnavailableException("Seat selections must be non-empty and unique");
         }
 
-        java.util.Set<String> bookedSeatCodes = new java.util.HashSet<>();
-        for (com.flashticket.order.Order order : orderRepository.findByShowIdAndStatusIn(
-                showId, java.util.List.of(com.flashticket.order.OrderStatus.CONFIRMED,
-                        com.flashticket.order.OrderStatus.PENDING_PAYMENT))) {
-            if (order.getSeatCodes() != null) {
-                for (String code : order.getSeatCodes().split(",")) {
-                    bookedSeatCodes.add(code.trim().toUpperCase());
-                }
+        EventShow show = eventShowRepository.findById(showId)
+                .orElseThrow(() -> new IllegalArgumentException("Show not found: " + showId));
+
+        Set<String> validSeatCodes = buildValidSeatCodes(show.getTotalSeats() > 0 ? show.getTotalSeats() : 50);
+        for (String seatCode : normalizedSeatCodes) {
+            if (!validSeatCodes.contains(seatCode)) {
+                throw new IllegalArgumentException("Invalid seat code for this show: " + seatCode);
             }
         }
+
+        Set<String> bookedSeatCodes = findBookedSeatCodes(showId);
         for (String seatCode : normalizedSeatCodes) {
             if (bookedSeatCodes.contains(seatCode)) {
                 throw new SeatUnavailableException("Seat " + seatCode + " is already reserved or booked");
@@ -133,16 +176,14 @@ public class InventoryService {
 
         String countKey = AVAILABLE_COUNT_KEY_PREFIX + showId;
         if (Boolean.FALSE.equals(redisTemplate.hasKey(countKey))) {
-            eventShowRepository.findById(showId).ifPresent(show -> {
-                seedAvailability(showId, show.getAvailableSeats());
-            });
+            ensureCounterSeeded(show);
         }
 
-        java.util.List<RLock> acquiredLocks = new java.util.ArrayList<>();
+        List<RLock> acquiredLocks = new ArrayList<>();
         try {
-            // Acquire locks for all selected seats
+            // Acquire locks in sorted canonical order to prevent deadlocks across overlapping requests
             for (String seatCode : normalizedSeatCodes) {
-                String lockKey = SEAT_LOCK_KEY_PREFIX + showId + ":" + seatCode.toUpperCase();
+                String lockKey = SEAT_LOCK_KEY_PREFIX + showId + ":" + seatCode;
                 RLock lock = redissonClient.getLock(lockKey);
                 boolean acquired = lock.tryLock(400, TimeUnit.MILLISECONDS);
                 if (!acquired) {
@@ -151,9 +192,13 @@ public class InventoryService {
                 acquiredLocks.add(lock);
             }
 
-            // Verify none of the seats are already taken in Redis or DB
+            // Re-verify none of the seats are already taken in Redis or DB while holding locks
+            Set<String> latestBookedSeats = findBookedSeatCodes(showId);
             for (String seatCode : normalizedSeatCodes) {
-                String seatStateKey = "show:seat-state:" + showId + ":" + seatCode.toUpperCase();
+                if (latestBookedSeats.contains(seatCode)) {
+                    throw new SeatUnavailableException("Seat " + seatCode + " is already reserved or booked");
+                }
+                String seatStateKey = "show:seat-state:" + showId + ":" + seatCode;
                 if (Boolean.TRUE.equals(redisTemplate.hasKey(seatStateKey))) {
                     throw new SeatUnavailableException("Seat " + seatCode + " is already reserved or booked");
                 }
@@ -161,25 +206,38 @@ public class InventoryService {
 
             // Atomically decrement the available count
             Long remaining = redisTemplate.opsForValue().decrement(countKey, normalizedSeatCodes.size());
-            if (remaining == null || remaining < 0) {
+            if (remaining == null) {
+                throw new IllegalStateException("Unable to reserve seats in Redis for show " + showId);
+            }
+            if (remaining < 0) {
                 redisTemplate.opsForValue().increment(countKey, normalizedSeatCodes.size());
                 throw new SeatUnavailableException("Sold out: not enough seats remaining for show " + showId);
             }
 
             String reservationId = UUID.randomUUID().toString();
             String reservationKey = RESERVATION_KEY_PREFIX + reservationId;
-
             String joinedCodes = String.join(",", normalizedSeatCodes);
-            redisTemplate.opsForHash().put(reservationKey, "showId", showId.toString());
-            redisTemplate.opsForHash().put(reservationKey, "userId", userId.toString());
-            redisTemplate.opsForHash().put(reservationKey, "seatQuantity", String.valueOf(normalizedSeatCodes.size()));
-            redisTemplate.opsForHash().put(reservationKey, "seatCode", joinedCodes);
-            redisTemplate.expire(reservationKey, Duration.ofSeconds(reservationTtlSeconds));
+            List<String> markedSeatKeys = new ArrayList<>();
+            try {
+                redisTemplate.opsForHash().put(reservationKey, "showId", showId.toString());
+                redisTemplate.opsForHash().put(reservationKey, "userId", userId.toString());
+                redisTemplate.opsForHash().put(reservationKey, "seatQuantity", String.valueOf(normalizedSeatCodes.size()));
+                redisTemplate.opsForHash().put(reservationKey, "seatCode", joinedCodes);
+                redisTemplate.expire(reservationKey, Duration.ofSeconds(reservationTtlSeconds));
 
-            // Mark each seat reserved in Redis
-            for (String seatCode : normalizedSeatCodes) {
-                String seatStateKey = "show:seat-state:" + showId + ":" + seatCode.toUpperCase();
-                redisTemplate.opsForValue().set(seatStateKey, reservationId, Duration.ofSeconds(reservationTtlSeconds));
+                // Mark each seat reserved in Redis
+                for (String seatCode : normalizedSeatCodes) {
+                    String seatStateKey = "show:seat-state:" + showId + ":" + seatCode;
+                    redisTemplate.opsForValue().set(seatStateKey, reservationId, Duration.ofSeconds(reservationTtlSeconds));
+                    markedSeatKeys.add(seatStateKey);
+                }
+            } catch (RuntimeException e) {
+                for (String seatStateKey : markedSeatKeys) {
+                    redisTemplate.delete(seatStateKey);
+                }
+                redisTemplate.delete(reservationKey);
+                redisTemplate.opsForValue().increment(countKey, normalizedSeatCodes.size());
+                throw e;
             }
 
             log.info("Soft-reserved seats {} for show={} user={} reservationId={}", joinedCodes, showId, userId, reservationId);
@@ -201,13 +259,14 @@ public class InventoryService {
      * where a single specific seat identity matters.
      */
     public String reserveSpecificSeat(UUID showId, String seatCode, UUID userId) {
-        return reserveSeats(showId, java.util.List.of(seatCode), userId);
+        return reserveSeats(showId, List.of(seatCode), userId);
     }
 
     /**
      * Computes the real-time seat matrix for a show, checking DB bookings and Redis soft reservations.
      */
     public SeatMatrixDto getSeatMatrix(UUID showId) {
+        ensureRedisKafkaEnabled();
         EventShow show = eventShowRepository.findById(showId)
                 .orElseThrow(() -> new IllegalArgumentException("Show not found: " + showId));
 
@@ -215,30 +274,43 @@ public class InventoryService {
         int seatsPerRow = 10;
         int numRows = (int) Math.ceil((double) totalSeats / seatsPerRow);
 
-        java.util.List<String> rowLabels = new java.util.ArrayList<>();
+        List<String> rowLabels = new ArrayList<>();
         for (int i = 0; i < numRows; i++) {
-            rowLabels.add(String.valueOf((char) ('A' + i)));
+            rowLabels.add(getRowLabel(i));
         }
 
         // Active orders for this show
-        java.util.List<com.flashticket.order.Order> activeOrders = orderRepository.findByShowIdAndStatusIn(
-                showId, java.util.List.of(com.flashticket.order.OrderStatus.CONFIRMED, com.flashticket.order.OrderStatus.PENDING_PAYMENT)
+        List<com.flashticket.order.Order> activeOrders = orderRepository.findByShowIdAndStatusIn(
+                showId, List.of(com.flashticket.order.OrderStatus.CONFIRMED, com.flashticket.order.OrderStatus.PENDING_PAYMENT)
         );
 
-        java.util.Set<String> explicitlyBookedSeats = new java.util.HashSet<>();
+        Set<String> explicitlyBookedSeats = new HashSet<>();
         int legacyBookedCount = 0;
 
         for (com.flashticket.order.Order order : activeOrders) {
             if (order.getSeatCodes() != null && !order.getSeatCodes().isBlank()) {
                 for (String code : order.getSeatCodes().split(",")) {
-                    explicitlyBookedSeats.add(code.trim().toUpperCase());
+                    String trimmed = code.trim().toUpperCase();
+                    if (!trimmed.isEmpty()) {
+                        explicitlyBookedSeats.add(trimmed);
+                    }
                 }
             } else {
                 legacyBookedCount += order.getSeatQuantity();
             }
         }
 
-        java.util.List<SeatDto> seats = new java.util.ArrayList<>();
+        // Batch-fetch all Redis seat-state keys in a single MGET round trip
+        List<String> seatStateKeys = new ArrayList<>(totalSeats);
+        for (int r = 0; r < numRows; r++) {
+            String row = rowLabels.get(r);
+            for (int num = 1; num <= seatsPerRow && seatStateKeys.size() < totalSeats; num++) {
+                seatStateKeys.add("show:seat-state:" + showId + ":" + row + num);
+            }
+        }
+        List<String> redisValues = redisTemplate.opsForValue().multiGet(seatStateKeys);
+
+        List<SeatDto> seats = new ArrayList<>(totalSeats);
         int legacyAssigned = 0;
         int totalBookedCount = 0;
         int seatIndex = 0;
@@ -246,11 +318,12 @@ public class InventoryService {
         for (int r = 0; r < numRows; r++) {
             String row = rowLabels.get(r);
             for (int num = 1; num <= seatsPerRow; num++) {
-                seatIndex++;
-                if (seatIndex > totalSeats) break;
+                if (seatIndex >= totalSeats) break;
 
                 String code = row + num;
-                boolean isReservedInRedis = Boolean.TRUE.equals(redisTemplate.hasKey("show:seat-state:" + showId + ":" + code));
+                boolean isReservedInRedis = redisValues != null
+                        && seatIndex < redisValues.size()
+                        && redisValues.get(seatIndex) != null;
                 boolean isBookedInDb = explicitlyBookedSeats.contains(code);
 
                 boolean isBooked = isReservedInRedis || isBookedInDb;
@@ -271,6 +344,7 @@ public class InventoryService {
                         .status(isBooked ? "BOOKED" : "AVAILABLE")
                         .price(show.getPrice() != null ? show.getPrice() : new java.math.BigDecimal("50.00"))
                         .build());
+                seatIndex++;
             }
         }
 
@@ -290,25 +364,101 @@ public class InventoryService {
                 .build();
     }
 
-    /** Releases a soft reservation, e.g. if payment fails or the hold expires. */
+    /** Releases a soft reservation idempotently, e.g. if payment fails or order persistence rolls back. */
     public void releaseReservation(UUID showId, String reservationId) {
+        ensureRedisKafkaEnabled();
+        if (reservationId == null || reservationId.isBlank()) {
+            log.debug("Skipping releaseReservation with empty reservationId for show {}", showId);
+            return;
+        }
         String reservationKey = RESERVATION_KEY_PREFIX + reservationId;
-        String qtyStr = (String) redisTemplate.opsForHash().get(reservationKey, "seatQuantity");
-        String seatCodeStr = (String) redisTemplate.opsForHash().get(reservationKey, "seatCode");
-        int qty = 1;
+        java.util.Map<Object, Object> entries = redisTemplate.opsForHash().entries(reservationKey);
+        if (entries == null || entries.isEmpty()) {
+            log.info("Reservation {} for show {} is already released or expired; skipping counter increment", reservationId, showId);
+            return;
+        }
+
+        String storedShowId = entries.get("showId") != null ? String.valueOf(entries.get("showId")) : null;
+        if (storedShowId != null && !storedShowId.equals(showId.toString())) {
+            log.warn("Reservation {} belongs to show {}, not {}; refusing to release", reservationId, storedShowId, showId);
+            return;
+        }
+
+        // Delete first so concurrent release calls cannot double-increment the available counter
+        if (!Boolean.TRUE.equals(redisTemplate.delete(reservationKey))) {
+            log.info("Reservation {} was already released concurrently; skipping counter increment", reservationId);
+            return;
+        }
+
+        String qtyStr = entries.get("seatQuantity") != null ? String.valueOf(entries.get("seatQuantity")) : null;
+        String seatCodeStr = entries.get("seatCode") != null ? String.valueOf(entries.get("seatCode")) : null;
+        int qty = 0;
         if (qtyStr != null) {
             try {
-                qty = Integer.parseInt(qtyStr);
+                qty = Math.max(0, Integer.parseInt(qtyStr));
             } catch (NumberFormatException ignored) {}
         }
         if (seatCodeStr != null && !seatCodeStr.isBlank()) {
             String[] codes = seatCodeStr.split(",");
             for (String code : codes) {
-                redisTemplate.delete("show:seat-state:" + showId + ":" + code.trim().toUpperCase());
+                String trimmed = code.trim().toUpperCase();
+                if (!trimmed.isEmpty()) {
+                    redisTemplate.delete("show:seat-state:" + showId + ":" + trimmed);
+                }
             }
         }
-        redisTemplate.delete(reservationKey);
-        redisTemplate.opsForValue().increment(AVAILABLE_COUNT_KEY_PREFIX + showId, qty);
+        String countKey = AVAILABLE_COUNT_KEY_PREFIX + showId;
+        if (qty > 0 && Boolean.TRUE.equals(redisTemplate.hasKey(countKey))) {
+            redisTemplate.opsForValue().increment(countKey, qty);
+        }
         log.info("Released reservation {} ({} seats) for show {}", reservationId, qty, showId);
+    }
+
+    private Set<String> findBookedSeatCodes(UUID showId) {
+        Set<String> bookedSeatCodes = new HashSet<>();
+        for (com.flashticket.order.Order order : orderRepository.findByShowIdAndStatusIn(
+                showId, List.of(com.flashticket.order.OrderStatus.CONFIRMED,
+                        com.flashticket.order.OrderStatus.PENDING_PAYMENT))) {
+            if (order.getSeatCodes() != null && !order.getSeatCodes().isBlank()) {
+                for (String code : order.getSeatCodes().split(",")) {
+                    String trimmed = code.trim().toUpperCase();
+                    if (!trimmed.isEmpty()) {
+                        bookedSeatCodes.add(trimmed);
+                    }
+                }
+            }
+        }
+        return bookedSeatCodes;
+    }
+
+    private Set<String> buildValidSeatCodes(int totalSeats) {
+        int seatsPerRow = 10;
+        int numRows = (int) Math.ceil((double) totalSeats / seatsPerRow);
+        Set<String> valid = new HashSet<>(totalSeats);
+        int count = 0;
+        for (int r = 0; r < numRows; r++) {
+            String row = getRowLabel(r);
+            for (int num = 1; num <= seatsPerRow && count < totalSeats; num++) {
+                valid.add(row + num);
+                count++;
+            }
+        }
+        return valid;
+    }
+
+    static String getRowLabel(int rowIndex) {
+        StringBuilder label = new StringBuilder();
+        int n = rowIndex;
+        while (n >= 0) {
+            label.insert(0, (char) ('A' + (n % 26)));
+            n = (n / 26) - 1;
+        }
+        return label.toString();
+    }
+
+    private void ensureRedisKafkaEnabled() {
+        if (!redisKafkaEnabled) {
+            throw new IllegalStateException("Inventory operations require Redis and Kafka to be enabled");
+        }
     }
 }

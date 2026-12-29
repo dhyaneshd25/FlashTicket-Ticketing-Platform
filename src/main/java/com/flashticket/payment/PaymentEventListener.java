@@ -2,12 +2,14 @@ package com.flashticket.payment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flashticket.idempotency.IdempotencyService;
+import com.flashticket.inventory.InventoryService;
 import com.flashticket.order.Order;
 import com.flashticket.order.OrderRepository;
 import com.flashticket.order.OrderStatus;
 import com.flashticket.order.event.OrderCreatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
@@ -24,10 +26,12 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "flashticket.redis.kafka.enabled", havingValue = "true")
 public class PaymentEventListener {
 
     private final PaymentService paymentService;
     private final OrderRepository orderRepository;
+    private final InventoryService inventoryService;
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -46,10 +50,16 @@ public class PaymentEventListener {
             return;
         }
 
-        boolean success = paymentService.chargeCustomer(event.getOrderId(), event.getUserId(), event.getTotalAmount());
-
         Order order = orderRepository.findById(event.getOrderId())
                 .orElseThrow(() -> new IllegalStateException("Order not found: " + event.getOrderId()));
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            log.info("Skipping payment listener for order={} already in status={}", order.getId(), order.getStatus());
+            idempotencyService.markProcessed(idempotencyKey);
+            return;
+        }
+
+        boolean success = paymentService.chargeCustomer(event.getOrderId(), event.getUserId(), event.getTotalAmount());
+
         order.setStatus(success ? OrderStatus.CONFIRMED : OrderStatus.PAYMENT_FAILED);
         orderRepository.save(order);
 
@@ -58,7 +68,11 @@ public class PaymentEventListener {
                 success ? null : "Payment gateway declined or unavailable"
         );
         kafkaTemplate.send(paymentConfirmedTopic, event.getOrderId().toString(),
-                objectMapper.writeValueAsString(confirmedEvent));
+                objectMapper.writeValueAsString(confirmedEvent)).get();
+
+        if (!success) {
+            inventoryService.releaseReservation(order.getShowId(), order.getReservationId());
+        }
 
         idempotencyService.markProcessed(idempotencyKey);
         log.info("Payment {} for order={}", success ? "succeeded" : "failed", event.getOrderId());

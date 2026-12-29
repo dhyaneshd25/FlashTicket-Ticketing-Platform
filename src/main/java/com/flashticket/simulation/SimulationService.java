@@ -3,6 +3,9 @@ package com.flashticket.simulation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flashticket.inventory.EventShow;
 import com.flashticket.inventory.EventShowRepository;
+import com.flashticket.order.OrderRepository;
+import com.flashticket.order.OutboxEvent;
+import com.flashticket.order.OutboxEventRepository;
 import com.flashticket.order.OutboxStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +13,6 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
@@ -28,15 +30,19 @@ public class SimulationService {
     private final StringRedisTemplate redisTemplate;
     private final RedissonClient redissonClient;
     private final EventShowRepository eventShowRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final OutboxEventRepository outboxEventRepository;
+    private final OrderRepository orderRepository;
     private final ObjectMapper objectMapper;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
-    @Value("${flashticket.kafka.topics.order-created:order-created}")
+    @Value("${flashticket.kafka.topics.order-created:orders.v1}")
     private String orderCreatedTopic;
 
-    @Value("${flashticket.kafka.topics.payment-confirmed:payment-confirmed}")
+    @Value("${flashticket.kafka.topics.payment-confirmed:payments.v1}")
     private String paymentConfirmedTopic;
+
+    @Value("${flashticket.kafka.topics.notification:notifications.v1}")
+    private String notificationTopic;
 
     /**
      * Executes an educational, single-ticket step-by-step trace measuring latency
@@ -126,11 +132,10 @@ public class SimulationService {
                 .build());
 
         // -------------------------------------------------------------
-        // STEP 4: PostgreSQL Transactional Outbox Pattern
+        // STEP 4: MongoDB Transactional Outbox Pattern
         // -------------------------------------------------------------
         long s4Start = System.nanoTime();
         UUID mockOrderId = UUID.randomUUID();
-        UUID mockOutboxId = UUID.randomUUID();
         String outboxPayload;
         try {
             outboxPayload = objectMapper.writeValueAsString(Map.of(
@@ -148,10 +153,10 @@ public class SimulationService {
 
         steps.add(SimulationDto.TraceStep.builder()
                 .stepNumber(4)
-                .component("POSTGRESQL_OUTBOX")
+                .component("MONGODB_OUTBOX")
                 .action("Atomic DB Commit (Order + OutboxEvent)")
-                .details("Order row and Outbox row committed inside single DB ACID transaction. Eliminates Dual-Write problem without 2PC.")
-                .keyOrTopic("table:outbox_events (aggregateId=" + mockOrderId.toString().substring(0, 8) + ")")
+                .details("Order document and outbox document committed inside a MongoDB replica-set transaction.")
+                .keyOrTopic("collection:outbox_events (aggregateId=" + mockOrderId.toString().substring(0, 8) + ")")
                 .durationMicros((s4End - s4Start) / 1000)
                 .status("SUCCESS")
                 .metadata(Map.of("orderId", mockOrderId.toString(), "status", OutboxStatus.PENDING.name(), "payloadBytes", outboxPayload.length()))
@@ -262,7 +267,7 @@ public class SimulationService {
                             logs.add(String.format("[%s] ✅ Buyer #%03d WON ticket! Redis DECRBY remaining=%d (took %.2f µs)",
                                     Instant.now().toString().substring(11, 23), userIdNum, remaining, microLatency));
                         }
-                    } else {
+                    } else if (remaining != null) {
                         // Oversold prevented: restore counter
                         redisTemplate.opsForValue().increment(poolKey, 1);
                         int rejNum = rejections.incrementAndGet();
@@ -270,6 +275,8 @@ public class SimulationService {
                             logs.add(String.format("[%s] ⛔ Buyer #%03d REJECTED (HTTP 409 Sold Out). Counter protected in %.2f µs.",
                                     Instant.now().toString().substring(11, 23), userIdNum, microLatency));
                         }
+                    } else {
+                        rejections.incrementAndGet();
                     }
                 } catch (Exception e) {
                     rejections.incrementAndGet();
@@ -286,9 +293,11 @@ public class SimulationService {
             boolean completedInTime = finishGate.await(10, TimeUnit.SECONDS);
             if (!completedInTime) {
                 logs.add("⚠️ Simulation timed out waiting for all threads.");
+                executor.shutdownNow();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            executor.shutdownNow();
         } finally {
             executor.shutdown();
             redisTemplate.delete(poolKey);
@@ -319,14 +328,14 @@ public class SimulationService {
     }
 
     /**
-     * Inspects live health and telemetry across Redis, Postgres Outbox, and Kafka.
+     * Inspects live health and telemetry across Redis, MongoDB Outbox, and Kafka.
      */
     public SimulationDto.ArchitectureTelemetry getArchitectureTelemetry() {
         boolean redisOk = false;
         long redisPingMicros = 0;
-        try {
+        try (var connection = redisTemplate.getConnectionFactory().getConnection()) {
             long p0 = System.nanoTime();
-            String pong = redisTemplate.getConnectionFactory().getConnection().ping();
+            String pong = connection.ping();
             long p1 = System.nanoTime();
             redisOk = "PONG".equalsIgnoreCase(pong);
             redisPingMicros = (p1 - p0) / 1000;
@@ -340,12 +349,12 @@ public class SimulationService {
         long totalOrders = 0;
 
         try {
-            totalOutbox = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbox_events", Long.class);
-            pendingOutbox = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE status = 'PENDING'", Long.class);
-            publishedOutbox = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE status = 'DISPATCHED'", Long.class);
-            totalOrders = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM orders", Long.class);
+            totalOutbox = outboxEventRepository.count();
+            pendingOutbox = outboxEventRepository.countByStatus(OutboxStatus.PENDING);
+            publishedOutbox = outboxEventRepository.countByStatus(OutboxStatus.DISPATCHED);
+            totalOrders = orderRepository.count();
         } catch (Exception e) {
-            log.warn("Telemetry DB query notice: {}", e.getMessage());
+            log.warn("MongoDB telemetry query notice: {}", e.getMessage());
         }
 
         return SimulationDto.ArchitectureTelemetry.builder()
@@ -355,7 +364,7 @@ public class SimulationService {
                 .pendingOutboxEvents(pendingOutbox)
                 .publishedOutboxEvents(publishedOutbox)
                 .totalDbOrders(totalOrders)
-                .activeKafkaTopics(List.of(orderCreatedTopic, paymentConfirmedTopic))
+                .activeKafkaTopics(List.of(orderCreatedTopic, paymentConfirmedTopic, notificationTopic))
                 .build();
     }
 
@@ -364,7 +373,7 @@ public class SimulationService {
         try {
             Set<String> keys = redisTemplate.keys("show:*");
             if (keys == null || keys.isEmpty()) {
-                keys = Set.of("show:available-count:[active-show]", "show:seat-lock:[show-id]:A1");
+                return items;
             }
             for (String key : keys) {
                 String type = "STRING";
@@ -403,26 +412,23 @@ public class SimulationService {
     }
 
     public List<SimulationDto.OutboxRowItem> getLiveOutboxEvents() {
-        List<SimulationDto.OutboxRowItem> rows = new ArrayList<>();
-        try {
-            String sql = "SELECT id, aggregate_type, aggregate_id, event_type, status, created_at, payload " +
-                         "FROM outbox_events ORDER BY created_at DESC LIMIT 15";
-            jdbcTemplate.query(sql, rs -> {
-                String payload = rs.getString("payload");
-                rows.add(SimulationDto.OutboxRowItem.builder()
-                        .id(rs.getString("id"))
-                        .aggregateType(rs.getString("aggregate_type"))
-                        .aggregateId(rs.getString("aggregate_id"))
-                        .eventType(rs.getString("event_type"))
-                        .status(rs.getString("status"))
-                        .createdAt(rs.getString("created_at"))
-                        .payloadPreview(payload != null && payload.length() > 70 ? payload.substring(0, 70) + "..." : payload)
-                        .build());
-            });
-        } catch (Exception e) {
-            log.warn("Outbox table query error: {}", e.getMessage());
-        }
-        return rows;
+        List<OutboxEvent> events = outboxEventRepository.findTop15ByOrderByCreatedAtDesc();
+        return events.stream()
+                .map(event -> {
+                    String payload = event.getPayload();
+                    return SimulationDto.OutboxRowItem.builder()
+                            .id(event.getId().toString())
+                            .aggregateType(event.getAggregateType())
+                            .aggregateId(event.getAggregateId())
+                            .eventType(event.getEventType())
+                            .status(event.getStatus().name())
+                            .createdAt(event.getCreatedAt() != null ? event.getCreatedAt().toString() : "")
+                            .payloadPreview(payload != null && payload.length() > 70
+                                    ? payload.substring(0, 70) + "..."
+                                    : payload)
+                            .build();
+                })
+                .toList();
     }
 
     public List<SimulationDto.KafkaTopicItem> getLiveKafkaMetadata() {
@@ -442,7 +448,7 @@ public class SimulationService {
                         .purpose("Published by PaymentEventListener when customer card/UPI is charged. Triggers digital pass email.")
                         .build(),
                 SimulationDto.KafkaTopicItem.builder()
-                        .name("notification")
+                        .name(notificationTopic)
                         .partitions(3)
                         .replicas(1)
                         .consumerGroups("notification-module")

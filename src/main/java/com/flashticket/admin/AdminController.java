@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -45,6 +46,7 @@ public class AdminController {
         BigDecimal revenue = orders.stream()
                 .filter(o -> o.getStatus() == OrderStatus.CONFIRMED)
                 .map(Order::getTotalAmount)
+                .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return ResponseEntity.ok(AdminStatsDto.builder()

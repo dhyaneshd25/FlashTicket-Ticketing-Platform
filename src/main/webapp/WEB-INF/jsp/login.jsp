@@ -17,7 +17,7 @@
         <div id="authAlert" class="alert alert-error" style="display: none;"></div>
 
         <form id="loginForm" onsubmit="handleLogin(event)">
-            <input type="hidden" id="redirectUrl" value="${redirect}">
+            <input type="hidden" id="redirectUrl" value="<c:out value='${redirect}'/>">
 
             <div class="form-group">
                 <label for="email">Email Address</label>
@@ -34,7 +34,7 @@
 
         <p class="auth-footer">
             Don't have an account?
-            <a href="${pageContext.request.contextPath}/register<c:if test='${not empty redirect}'>?redirect=${redirect}</c:if>">Create one here</a>
+            <a href="${pageContext.request.contextPath}/register<c:if test='${not empty redirect}'>?redirect=<c:out value='${redirect}'/></c:if>">Create one here</a>
         </p>
     </div>
 </div>
@@ -71,8 +71,11 @@ async function handleLogin(e) {
                 role: data.role
             }));
 
-            // Redirect back to intended page or home
-            window.location.href = redirectUrl && redirectUrl !== '' ? redirectUrl : (contextPath + '/');
+            // Redirect back to intended safe relative page or home
+            const safeRedirect = redirectUrl && redirectUrl.startsWith('/') && !redirectUrl.startsWith('//') && !redirectUrl.includes('\\')
+                ? redirectUrl
+                : (contextPath + '/');
+            window.location.href = safeRedirect;
         } else {
             alertBox.textContent = data.message || 'Invalid email or password.';
             alertBox.style.display = 'block';

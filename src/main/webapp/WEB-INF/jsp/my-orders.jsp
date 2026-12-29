@@ -56,8 +56,8 @@ async function loadMyOrders() {
 
             tbody.innerHTML = orders.map(o => `
                 <tr>
-                    <td><code>\${o.id.substring(0, 8)}...</code></td>
-                    <td><code>\${o.showId.substring(0, 8)}...</code></td>
+                    <td><code>\${(o.id || '').substring(0, 8)}...</code></td>
+                    <td><code>\${(o.showId || '').substring(0, 8)}...</code></td>
                     <td>
                         <strong>\${o.seatQuantity} seat(s)</strong>
                         \${o.seatCodes ? '<br><span class="seat-badge-pill">🪑 ' + escapeHtml(o.seatCodes) + '</span>' : ''}

@@ -5,12 +5,14 @@ import com.flashticket.idempotency.IdempotencyService;
 import com.flashticket.payment.PaymentConfirmedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "flashticket.redis.kafka.enabled", havingValue = "true")
 public class NotificationEventListener {
 
     private final NotificationService notificationService;

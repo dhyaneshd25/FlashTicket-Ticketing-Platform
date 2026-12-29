@@ -3,6 +3,7 @@ package com.flashticket.inventory;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +21,9 @@ public class InventoryController {
     private final EventShowRepository eventShowRepository;
     private final InventoryService inventoryService;
 
+    @Value("${flashticket.redis.kafka.enabled:false}")
+    private boolean redisKafkaEnabled;
+
     @GetMapping
     public ResponseEntity<List<EventShow>> listShows() {
         return ResponseEntity.ok(eventShowRepository.findAll());
@@ -33,7 +37,11 @@ public class InventoryController {
     }
 
     @GetMapping("/{id}/seats")
-    public ResponseEntity<SeatMatrixDto> getShowSeats(@PathVariable UUID id) {
+    public ResponseEntity<?> getShowSeats(@PathVariable UUID id) {
+        if (!redisKafkaEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(java.util.Map.of("message", "Seat availability requires Redis and Kafka to be enabled."));
+        }
         if (!eventShowRepository.existsById(id)) {
             return ResponseEntity.notFound().build();
         }
@@ -56,7 +64,12 @@ public class InventoryController {
         }
 
         EventShow saved = eventShowRepository.save(show);
-        inventoryService.seedAvailability(saved.getId(), saved.getAvailableSeats());
+        try {
+            inventoryService.seedAvailability(saved.getId(), saved.getAvailableSeats());
+        } catch (Exception e) {
+            log.warn("Could not immediately seed Redis availability for show {}: {} (will auto-seed on first reservation)",
+                    saved.getId(), e.getMessage());
+        }
 
         log.info("Created new show: id={} title='{}' seats={}", saved.getId(), saved.getTitle(), saved.getTotalSeats());
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
@@ -69,6 +82,7 @@ public class InventoryController {
             return ResponseEntity.notFound().build();
         }
         eventShowRepository.deleteById(id);
+        inventoryService.removeAvailability(id);
         log.info("Deleted show: id={}", id);
         return ResponseEntity.noContent().build();
     }

@@ -3,6 +3,7 @@ package com.flashticket.simulation;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +16,7 @@ import java.util.UUID;
 @RequestMapping("/api/simulation")
 @PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "flashticket.redis.kafka.enabled", havingValue = "true")
 public class SimulationController {
 
     private final SimulationService simulationService;

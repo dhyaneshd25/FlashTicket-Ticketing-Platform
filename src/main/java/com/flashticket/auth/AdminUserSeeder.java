@@ -35,7 +35,7 @@ public class AdminUserSeeder {
                     .role(role)
                     .build();
             userRepository.save(user);
-            log.info("Seeded default account: email={} role={} (password: {})", email, role, rawPassword);
+            log.info("Seeded default account: email={} role={}", email, role);
         }
     }
 }

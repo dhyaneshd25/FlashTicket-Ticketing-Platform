@@ -46,7 +46,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 request.setAttribute("authenticatedUser", userDetails);
             } catch (Exception e) {
-                log.error("Could not set user authentication in security context", e);
+                log.warn("Could not set user authentication in security context: {}", e.getMessage());
             }
         }
 

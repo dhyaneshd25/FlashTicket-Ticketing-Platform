@@ -18,7 +18,7 @@ public class SimulationDto {
     @AllArgsConstructor
     public static class TraceStep {
         private int stepNumber;
-        private String component;      // REDIS, POSTGRESQL, OUTBOX, KAFKA, CONSUMER
+        private String component;      // REDIS, MONGODB, OUTBOX, KAFKA, CONSUMER
         private String action;         // e.g. "Redis Atomic DECRBY", "Outbox Insertion", "Kafka Publish"
         private String details;
         private String keyOrTopic;

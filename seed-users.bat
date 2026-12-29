@@ -1,14 +1,13 @@
 @echo off
 echo ======================================================================
-echo           FlashTicket - Seeding Users and Shows into PostgreSQL
+echo           FlashTicket - MongoDB Seed and Demo Accounts
 echo ======================================================================
-set PGPASSWORD=Saibaba25$
-"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d flashticket -f "%~dp0src\main\resources\db\seed.sql"
+call "%~dp0seed-show.bat"
 if %ERRORLEVEL% equ 0 (
     echo.
-    echo [SUCCESS] Database seeded successfully!
+    echo [SUCCESS] Sample shows seeded. Demo accounts are created when the app starts.
     echo.
-    echo User Accounts Created:
+    echo Default demo credentials:
     echo   - ADMIN:     admin@flashticket.com     / admin123
     echo   - ORGANIZER: organizer@flashticket.com / organizer123
     echo   - ORGANIZER: promoter@flashticket.com  / promoter123
@@ -17,5 +16,5 @@ if %ERRORLEVEL% equ 0 (
     echo ======================================================================
 ) else (
     echo.
-    echo [ERROR] Failed to seed database. Check PostgreSQL service and credentials.
+    echo [ERROR] Failed to seed MongoDB. Check Docker and the MongoDB container.
 )

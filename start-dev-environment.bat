@@ -3,14 +3,14 @@ echo ======================================================================
 echo           FlashTicket - Starting Local Development Environment
 echo ======================================================================
 
-:: 1. Check PostgreSQL
-echo [1/3] Checking PostgreSQL service...
-sc query postgresql-x64-18 | find "RUNNING" >nul
+:: 1. Check MongoDB
+echo [1/3] Checking MongoDB replica set (port 27017)...
+powershell -NoProfile -Command "(Test-NetConnection -Port 27017 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded" | find "True" >nul
 if %ERRORLEVEL% equ 0 (
-    echo       PostgreSQL service is RUNNING on port 5432.
+    echo       MongoDB is listening on port 27017.
 ) else (
-    echo       Starting PostgreSQL service...
-    net start postgresql-x64-18 >nul 2>&1
+    echo       MongoDB is NOT running. Install MongoDB and configure replica set rs0,
+    echo       or start it with Docker Compose. MongoDB transactions require a replica set.
 )
 
 :: 2. Check and start Redis
@@ -38,8 +38,8 @@ if %ERRORLEVEL% equ 0 (
 echo.
 echo ======================================================================
 echo Service Status Verification:
-powershell -NoProfile -Command "Write-Host ' - PostgreSQL (5432): ' (Test-NetConnection -Port 5432 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded; Write-Host ' - Redis      (6379): ' (Test-NetConnection -Port 6379 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded; Write-Host ' - Kafka      (9092): ' (Test-NetConnection -Port 9092 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded"
+powershell -NoProfile -Command "Write-Host ' - MongoDB    (27017): ' (Test-NetConnection -Port 27017 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded; Write-Host ' - Redis      (6379): ' (Test-NetConnection -Port 6379 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded; Write-Host ' - Kafka      (9092): ' (Test-NetConnection -Port 9092 -ComputerName localhost -WarningAction SilentlyContinue).TcpTestSucceeded"
 echo ======================================================================
-echo All infrastructure services are ready!
+echo Review the connection checks above. MongoDB must run as replica set rs0.
 echo You can now run: mvn spring-boot:run
 echo ======================================================================

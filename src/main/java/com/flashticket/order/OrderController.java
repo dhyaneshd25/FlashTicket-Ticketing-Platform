@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +23,9 @@ public class OrderController {
     private final OrderService orderService;
     private final OrderRepository orderRepository;
 
+    @Value("${flashticket.redis.kafka.enabled:false}")
+    private boolean redisKafkaEnabled;
+
     /**
      * The hot-path checkout endpoint. Rate-limited (see RateLimitFilter) and
      * backed entirely by the Redis reservation gate before anything touches
@@ -29,9 +33,14 @@ public class OrderController {
      */
     @PostMapping
     @PreAuthorize("hasAnyRole('USER', 'ORGANIZER', 'ADMIN')")
-    public ResponseEntity<Order> createOrder(
+    public ResponseEntity<?> createOrder(
             @Valid @RequestBody CreateOrderRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
+
+        if (!redisKafkaEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(java.util.Map.of("message", "Booking is unavailable while Redis and Kafka are disabled."));
+        }
 
         if (principal == null) {
             log.warn("Unauthorized order attempt: user is not authenticated");

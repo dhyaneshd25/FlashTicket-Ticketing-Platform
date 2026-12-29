@@ -25,7 +25,7 @@
             </div>
             <p class="text-muted" style="margin: 0; font-size: 14px; line-height: 1.5;">
                 As an <strong>Administrator</strong>, you have full privileges to test flash sale concurrency bursts, inspect live <strong>Redis In-Memory Atomic Gates</strong>, 
-                monitor the <strong>PostgreSQL Transactional Outbox</strong>, and trace partitioned <strong>Apache Kafka Streams</strong> (6 partitions, consumer groups).
+                monitor the <strong>MongoDB Transactional Outbox</strong>, and trace partitioned <strong>Apache Kafka Streams</strong> (6 partitions, consumer groups).
             </p>
         </div>
         <div style="display: flex; gap: 10px; margin-top: 8px;">
@@ -242,8 +242,8 @@ async function loadOrders() {
             }
             tbody.innerHTML = orders.map(o => `
                 <tr>
-                    <td><code>\${o.id.substring(0, 8)}...</code></td>
-                    <td><code>\${o.userId.substring(0, 8)}...</code></td>
+                    <td><code>\${(o.id || '').substring(0, 8)}...</code></td>
+                    <td><code>\${(o.userId || '').substring(0, 8)}...</code></td>
                     <td>
                         <strong>\${o.seatQuantity}</strong>
                         \${o.seatCodes ? '<br><span class="seat-badge-pill">🪑 ' + escapeHtml(o.seatCodes) + '</span>' : ''}
@@ -273,7 +273,7 @@ async function loadShows() {
                 <tr>
                     <td><strong>\${escapeHtml(s.title)}</strong></td>
                     <td>\${escapeHtml(s.venue || 'N/A')}</td>
-                    <td>\${new Date(s.showTime).toLocaleString()}</td>
+                    <td>\${s.showTime ? new Date(s.showTime).toLocaleString() : 'N/A'}</td>
                     <td>\${s.availableSeats} / \${s.totalSeats}</td>
                     <td>
                         <button onclick="deleteShow('\${s.id}')" class="btn-sm btn-outline btn-danger">Delete</button>
