@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: flashticket
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FLASHTICKET_REDIS_KAFKA_ENABLED
+        value: "false"

@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+.env.*
+target/
+*.class
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+dump.rdb
+query
+*.bat
+README.md
+docker-compose.yml
+render.yaml

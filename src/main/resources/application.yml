@@ -53,8 +53,8 @@ spring:
 # ---- App-specific ----
 flashticket:
   jwt:
-    secret: "CHANGE_ME_dev_only_secret_key_flashticket_32_bytes_min"
-    expiration-ms: 3600000
+    secret: ${JWT_SECRET:CHANGE_ME_dev_only_secret_key_flashticket_32_bytes_min}
+    expiration-ms: ${JWT_EXPIRATION_MS:3600000}
   kafka:
     topics:
       order-created: orders.v1
