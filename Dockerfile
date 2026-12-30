@@ -23,7 +23,7 @@ RUN rm -rf /usr/local/tomcat/webapps/*
 COPY --from=build /app/webapp /usr/local/tomcat/webapps/ROOT
 
 # Skip TLD scanning on non-JSTL JARs (keeps Spring's ServletContainerInitializer intact)
-RUN sed -i 's|</Context>|    <JarScanner><JarScanFilter defaultTldScan="false" tldSkip="*" tldScan="jakarta.servlet.jsp.jstl*.jar" defaultPluggabilityScan="true"/></JarScanner>\n</Context>|' \
+RUN sed -i 's|</Context>|    <JarScanner><JarScanFilter defaultTldScan="false" tldSkip="" tldScan="jakarta.servlet.jsp.jstl*.jar" defaultPluggabilityScan="true"/></JarScanner>\n</Context>|' \
     /usr/local/tomcat/conf/context.xml
 
 # Disable Jasper JSP development mode in production (only add if not already configured)
