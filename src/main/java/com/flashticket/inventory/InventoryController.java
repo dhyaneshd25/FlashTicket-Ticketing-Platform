@@ -3,7 +3,6 @@ package com.flashticket.inventory;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,9 +20,6 @@ public class InventoryController {
     private final EventShowRepository eventShowRepository;
     private final InventoryService inventoryService;
 
-    @Value("${flashticket.redis.kafka.enabled:false}")
-    private boolean redisKafkaEnabled;
-
     @GetMapping
     public ResponseEntity<List<EventShow>> listShows() {
         return ResponseEntity.ok(eventShowRepository.findAll());
@@ -38,10 +34,6 @@ public class InventoryController {
 
     @GetMapping("/{id}/seats")
     public ResponseEntity<?> getShowSeats(@PathVariable UUID id) {
-        if (!redisKafkaEnabled) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(java.util.Map.of("message", "Seat availability requires Redis and Kafka to be enabled."));
-        }
         if (!eventShowRepository.existsById(id)) {
             return ResponseEntity.notFound().build();
         }

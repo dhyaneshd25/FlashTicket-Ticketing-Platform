@@ -170,4 +170,32 @@ class InventoryServiceTest {
         verify(valueOperations).multiGet(any());
         verify(redisTemplate, never()).hasKey(anyString());
     }
+
+    @Test
+    void mongoFallbackBooksAndReleasesWithoutTouchingRedis() {
+        ReflectionTestUtils.setField(inventoryService, "redisKafkaEnabled", false);
+        UUID showId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        EventShow show = new EventShow();
+        show.setId(showId);
+        show.setTitle("Test Show");
+        show.setVenue("Arena");
+        show.setTotalSeats(10);
+        show.setAvailableSeats(10);
+        show.setPrice(new BigDecimal("50.00"));
+
+        when(eventShowRepository.findById(showId)).thenReturn(Optional.of(show));
+        when(orderRepository.findByShowIdAndStatusIn(eq(showId), anyList())).thenReturn(List.of());
+        when(eventShowRepository.decrementAvailableSeats(showId, 2)).thenReturn(true);
+
+        String reservationId = inventoryService.reserveSeats(showId, List.of("A1", "A2"), userId);
+        SeatMatrixDto matrix = inventoryService.getSeatMatrix(showId);
+        inventoryService.releaseReservation(showId, reservationId, 2);
+
+        assertEquals(10, matrix.getTotalSeats());
+        verify(eventShowRepository).decrementAvailableSeats(showId, 2);
+        verify(eventShowRepository).incrementAvailableSeats(showId, 2);
+        verify(redisTemplate, never()).opsForValue();
+        verify(redissonClient, never()).getLock(anyString());
+    }
 }

@@ -5,23 +5,19 @@ import com.flashticket.order.event.OrderCreatedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Order orchestration. reserveAndCreateOrder() is the hot-path entry point
- * called from the checkout flow: it assumes Redis has ALREADY confirmed a
- * soft seat reservation (see InventoryService), and its only job here is to
- * persist the Order + the OutboxEvent in a single DB transaction.
- *
- * This is the crux of the Transactional Outbox pattern: the event payload
- * never leaves this method as a live Kafka publish. It is written to a table
- * in the same transaction as the Order row, so a crash between "order saved"
- * and "event published" is structurally impossible — the relay (see
- * OutboxRelayPublisher) picks up PENDING rows independently.
+ * called from the checkout flow: when Redis/Kafka are enabled it reserves
+ * seats in Redis and writes Order + OutboxEvent in one DB transaction; when
+ * disabled it reserves seats and creates the Order directly in MongoDB.
  */
 @Slf4j
 @Service
@@ -34,10 +30,25 @@ public class OrderService {
     private final com.flashticket.inventory.EventShowRepository eventShowRepository;
     private final ObjectMapper objectMapper;
 
+    @Value("${flashticket.redis.kafka.enabled:false}")
+    private boolean redisKafkaEnabled;
+
+    private final ConcurrentHashMap<UUID, Object> mongoShowLocks = new ConcurrentHashMap<>();
+
     private static final BigDecimal DEFAULT_PRICE_PER_SEAT = new BigDecimal("50.00");
 
     @Transactional
     public Order reserveAndCreateOrder(UUID showId, UUID userId, int seatQuantity, java.util.List<String> seatCodes) {
+        if (!redisKafkaEnabled) {
+            Object showLock = mongoShowLocks.computeIfAbsent(showId, id -> new Object());
+            synchronized (showLock) {
+                return doReserveAndCreateOrder(showId, userId, seatQuantity, seatCodes);
+            }
+        }
+        return doReserveAndCreateOrder(showId, userId, seatQuantity, seatCodes);
+    }
+
+    private Order doReserveAndCreateOrder(UUID showId, UUID userId, int seatQuantity, java.util.List<String> seatCodes) {
         String reservationId;
         int effectiveQuantity;
         java.util.List<String> normalizedCodes = null;
@@ -75,17 +86,21 @@ public class OrderService {
             order.setStatus(OrderStatus.PENDING_PAYMENT);
             order = orderRepository.save(order);
 
-            publishOrderCreatedOutboxEvent(order);
+            if (redisKafkaEnabled) {
+                publishOrderCreatedOutboxEvent(order);
+            }
 
             log.info("Order {} created (PENDING_PAYMENT) for show={} user={} seats={}",
                     order.getId(), showId, userId, order.getSeatCodes() != null ? order.getSeatCodes() : effectiveQuantity);
             return order;
         } catch (RuntimeException e) {
-            try {
-                inventoryService.releaseReservation(showId, reservationId);
-            } catch (Exception releaseEx) {
-                log.error("Failed to release Redis reservation {} after order creation error for show={}",
-                        reservationId, showId, releaseEx);
+            if (redisKafkaEnabled) {
+                try {
+                    inventoryService.releaseReservation(showId, reservationId, effectiveQuantity);
+                } catch (Exception releaseEx) {
+                    log.error("Failed to release Redis reservation {} after order creation error for show={}",
+                            reservationId, showId, releaseEx);
+                }
             }
             throw e;
         }

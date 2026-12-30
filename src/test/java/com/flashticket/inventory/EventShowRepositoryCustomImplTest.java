@@ -58,4 +58,14 @@ class EventShowRepositoryCustomImplTest {
 
         assertFalse(repository.decrementAvailableSeats(UUID.randomUUID(), 1));
     }
+
+    @Test
+    void incrementAvailableSeatsRestoresInventoryAtomically() {
+        UUID showId = UUID.randomUUID();
+        repository.incrementAvailableSeats(showId, 2);
+
+        ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate).updateFirst(any(Query.class), update.capture(), eq(EventShow.class));
+        assertEquals(2, update.getValue().getUpdateObject().get("$inc", Document.class).get("availableSeats"));
+    }
 }

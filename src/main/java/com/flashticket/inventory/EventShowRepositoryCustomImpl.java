@@ -24,4 +24,15 @@ public class EventShowRepositoryCustomImpl implements EventShowRepositoryCustom 
                 EventShow.class);
         return updated != null;
     }
+
+    @Override
+    public void incrementAvailableSeats(UUID showId, int quantity) {
+        if (quantity <= 0) {
+            return;
+        }
+        mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(showId)),
+                new Update().inc("availableSeats", quantity),
+                EventShow.class);
+    }
 }

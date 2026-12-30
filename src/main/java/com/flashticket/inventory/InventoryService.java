@@ -89,12 +89,22 @@ public class InventoryService {
 
     /**
      * Fast-path reservation: atomically decrements the show's available-seat
-     * counter. Sub-10ms under load since it's a single Redis round trip with
-     * no lock contention.
+     * counter in Redis when enabled, or atomically in MongoDB otherwise.
      */
     public String reserveSeatCount(UUID showId, UUID userId, int seatQuantity) {
-        ensureRedisKafkaEnabled();
         int qty = Math.max(1, seatQuantity);
+        if (!redisKafkaEnabled) {
+            if (!eventShowRepository.existsById(showId)) {
+                throw new IllegalArgumentException("Show not found: " + showId);
+            }
+            if (!eventShowRepository.decrementAvailableSeats(showId, qty)) {
+                throw new SeatUnavailableException("Sold out: not enough seats remaining for show " + showId);
+            }
+            String reservationId = "mongo-" + UUID.randomUUID();
+            log.info("Reserved {} seats directly in MongoDB for show={} user={} reservationId={}",
+                    qty, showId, userId, reservationId);
+            return reservationId;
+        }
         String countKey = AVAILABLE_COUNT_KEY_PREFIX + showId;
 
         // Auto-seed Redis from DB if key is missing (atomic SETNX prevents overwriting concurrent decrements)
@@ -139,10 +149,10 @@ public class InventoryService {
 
     /**
      * Reserves multiple specific seats chosen from the interactive seat matrix.
-     * Uses distributed locks in canonical sorted order to prevent deadlocks and collisions.
+     * Uses Redisson distributed locks when Redis/Kafka is enabled, or atomic
+     * MongoDB inventory decrements with active-order checks otherwise.
      */
     public String reserveSeats(UUID showId, List<String> seatCodes, UUID userId) {
-        ensureRedisKafkaEnabled();
         if (seatCodes == null || seatCodes.isEmpty()) {
             return reserveSeatCount(showId, userId, 1);
         }
@@ -172,6 +182,16 @@ public class InventoryService {
             if (bookedSeatCodes.contains(seatCode)) {
                 throw new SeatUnavailableException("Seat " + seatCode + " is already reserved or booked");
             }
+        }
+
+        if (!redisKafkaEnabled) {
+            if (!eventShowRepository.decrementAvailableSeats(showId, normalizedSeatCodes.size())) {
+                throw new SeatUnavailableException("Sold out: not enough seats remaining for show " + showId);
+            }
+            String reservationId = "mongo-" + UUID.randomUUID();
+            log.info("Reserved seats {} directly in MongoDB for show={} user={} reservationId={}",
+                    String.join(",", normalizedSeatCodes), showId, userId, reservationId);
+            return reservationId;
         }
 
         String countKey = AVAILABLE_COUNT_KEY_PREFIX + showId;
@@ -263,10 +283,9 @@ public class InventoryService {
     }
 
     /**
-     * Computes the real-time seat matrix for a show, checking DB bookings and Redis soft reservations.
+     * Computes the real-time seat matrix for a show, checking DB bookings and (when enabled) Redis soft reservations.
      */
     public SeatMatrixDto getSeatMatrix(UUID showId) {
-        ensureRedisKafkaEnabled();
         EventShow show = eventShowRepository.findById(showId)
                 .orElseThrow(() -> new IllegalArgumentException("Show not found: " + showId));
 
@@ -300,15 +319,18 @@ public class InventoryService {
             }
         }
 
-        // Batch-fetch all Redis seat-state keys in a single MGET round trip
-        List<String> seatStateKeys = new ArrayList<>(totalSeats);
-        for (int r = 0; r < numRows; r++) {
-            String row = rowLabels.get(r);
-            for (int num = 1; num <= seatsPerRow && seatStateKeys.size() < totalSeats; num++) {
-                seatStateKeys.add("show:seat-state:" + showId + ":" + row + num);
+        // Batch-fetch all Redis seat-state keys in a single MGET round trip when Redis is enabled
+        List<String> redisValues = null;
+        if (redisKafkaEnabled) {
+            List<String> seatStateKeys = new ArrayList<>(totalSeats);
+            for (int r = 0; r < numRows; r++) {
+                String row = rowLabels.get(r);
+                for (int num = 1; num <= seatsPerRow && seatStateKeys.size() < totalSeats; num++) {
+                    seatStateKeys.add("show:seat-state:" + showId + ":" + row + num);
+                }
             }
+            redisValues = redisTemplate.opsForValue().multiGet(seatStateKeys);
         }
-        List<String> redisValues = redisTemplate.opsForValue().multiGet(seatStateKeys);
 
         List<SeatDto> seats = new ArrayList<>(totalSeats);
         int legacyAssigned = 0;
@@ -366,7 +388,19 @@ public class InventoryService {
 
     /** Releases a soft reservation idempotently, e.g. if payment fails or order persistence rolls back. */
     public void releaseReservation(UUID showId, String reservationId) {
-        ensureRedisKafkaEnabled();
+        releaseReservation(showId, reservationId, 0);
+    }
+
+    /** Releases a reservation using Redis when enabled, or increments MongoDB availableSeats directly otherwise. */
+    public void releaseReservation(UUID showId, String reservationId, int seatQuantity) {
+        if (!redisKafkaEnabled) {
+            if (seatQuantity > 0) {
+                eventShowRepository.incrementAvailableSeats(showId, seatQuantity);
+                log.info("Released {} seats directly in MongoDB for show={} reservationId={}",
+                        seatQuantity, showId, reservationId);
+            }
+            return;
+        }
         if (reservationId == null || reservationId.isBlank()) {
             log.debug("Skipping releaseReservation with empty reservationId for show {}", showId);
             return;
@@ -454,11 +488,5 @@ public class InventoryService {
             n = (n / 26) - 1;
         }
         return label.toString();
-    }
-
-    private void ensureRedisKafkaEnabled() {
-        if (!redisKafkaEnabled) {
-            throw new IllegalStateException("Inventory operations require Redis and Kafka to be enabled");
-        }
     }
 }

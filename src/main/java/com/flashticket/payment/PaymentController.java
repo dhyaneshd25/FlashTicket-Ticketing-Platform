@@ -12,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,20 +28,12 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final InventoryService inventoryService;
 
-    @Value("${flashticket.redis.kafka.enabled:false}")
-    private boolean redisKafkaEnabled;
-
     @PostMapping("/{orderId}/charge")
     @PreAuthorize("isAuthenticated()")
     @Transactional
     public ResponseEntity<Map<String, Object>> processPayment(
             @PathVariable UUID orderId,
             @AuthenticationPrincipal UserPrincipal principal) {
-
-        if (!redisKafkaEnabled) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of("success", false, "message", "Payments require Redis and Kafka to be enabled."));
-        }
 
         Order order = orderRepository.findById(orderId)
                 .orElse(null);
@@ -92,7 +83,7 @@ public class PaymentController {
             ));
         } else {
             order.setStatus(OrderStatus.PAYMENT_FAILED);
-            inventoryService.releaseReservation(order.getShowId(), order.getReservationId());
+            inventoryService.releaseReservation(order.getShowId(), order.getReservationId(), order.getSeatQuantity());
             orderRepository.save(order);
             log.warn("Demo payment failed for order={}, seats released", order.getId());
 
@@ -111,11 +102,6 @@ public class PaymentController {
     public ResponseEntity<Map<String, Object>> simulateFailure(
             @PathVariable UUID orderId,
             @AuthenticationPrincipal UserPrincipal principal) {
-
-        if (!redisKafkaEnabled) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of("success", false, "message", "Payments require Redis and Kafka to be enabled."));
-        }
 
         Order order = orderRepository.findById(orderId)
                 .orElse(null);
@@ -160,7 +146,7 @@ public class PaymentController {
         }
 
         order.setStatus(OrderStatus.PAYMENT_FAILED);
-        inventoryService.releaseReservation(order.getShowId(), order.getReservationId());
+        inventoryService.releaseReservation(order.getShowId(), order.getReservationId(), order.getSeatQuantity());
         orderRepository.save(order);
 
         log.info("Simulated payment failure for order={}. Seats released to inventory.", order.getId());
