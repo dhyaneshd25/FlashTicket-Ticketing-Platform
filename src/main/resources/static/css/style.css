@@ -100,11 +100,20 @@ code, pre {
 }
 
 .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     font-size: 1.25rem;
     font-weight: 800;
     color: var(--text-primary);
     text-decoration: none;
     white-space: nowrap;
+}
+
+.brand-logo {
+    flex-shrink: 0;
+    display: block;
+    transform: rotate(-6deg);
 }
 
 .nav-links, .role-nav-links, .auth-nav {

@@ -15,7 +15,7 @@
 <body>
 <header class="site-header">
     <div class="header-content">
-        <a class="brand" href="${pageContext.request.contextPath}/">Ticketman</a>
+        <a class="brand" href="${pageContext.request.contextPath}/">Ticketman <svg class="brand-logo" viewBox="0 0 28 18" width="26" height="17" fill="none" aria-hidden="true"><path d="M2 2h24v4.5a2.5 2.5 0 0 0 0 5V16H2v-4.5a2.5 2.5 0 0 0 0-5V2Z" fill="#f97316" stroke="#fdba74" stroke-width="1.2"/><line x1="18.5" y1="3" x2="18.5" y2="15" stroke="#0b0f19" stroke-width="1.2" stroke-dasharray="2 1.8"/><rect x="6" y="6.5" width="9" height="1.8" rx="0.9" fill="#0b0f19"/><rect x="6" y="10" width="6" height="1.6" rx="0.8" fill="#0b0f19"/></svg></a>
 
         <!-- Desktop Navigation Bar (Visible on desktop > 992px) -->
         <nav class="nav-links desktop-nav" id="desktopNavLinks">
@@ -39,7 +39,7 @@
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <aside class="mobile-sidebar" id="mobileSidebar" aria-label="Mobile Navigation Drawer">
     <div class="sidebar-header">
-        <a class="brand sidebar-brand" href="${pageContext.request.contextPath}/">Ticketman</a>
+        <a class="brand sidebar-brand" href="${pageContext.request.contextPath}/">Ticketman <svg class="brand-logo" viewBox="0 0 28 18" width="26" height="17" fill="none" aria-hidden="true"><path d="M2 2h24v4.5a2.5 2.5 0 0 0 0 5V16H2v-4.5a2.5 2.5 0 0 0 0-5V2Z" fill="#f97316" stroke="#fdba74" stroke-width="1.2"/><line x1="18.5" y1="3" x2="18.5" y2="15" stroke="#0b0f19" stroke-width="1.2" stroke-dasharray="2 1.8"/><rect x="6" y="6.5" width="9" height="1.8" rx="0.9" fill="#0b0f19"/><rect x="6" y="10" width="6" height="1.6" rx="0.8" fill="#0b0f19"/></svg></a>
         <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close navigation menu">&times;</button>
     </div>
 
