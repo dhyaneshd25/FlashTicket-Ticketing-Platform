@@ -6,6 +6,10 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+
 /**
  * Serves the JSP-rendered frontend pages. Kept deliberately separate from
  * the /api/** REST controllers: this controller returns view names (JSPs),
@@ -20,7 +24,8 @@ public class HomeController {
 
     @GetMapping("/")
     public String home(Model model) {
-        model.addAttribute("shows", eventShowRepository.findAll());
+        Instant startOfToday = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
+        model.addAttribute("shows", eventShowRepository.findByShowTimeGreaterThanEqualOrderByShowTimeAsc(startOfToday));
         return "index"; // resolves to /WEB-INF/jsp/index.jsp
     }
 }
