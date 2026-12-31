@@ -7,13 +7,12 @@
     <div class="dashboard-header">
         <div>
             <div class="flex-align-gap">
-                <h1>⚡ High-Throughput Architecture Simulation</h1>
+                <h1>System Traffic Simulation</h1>
                 <span class="badge-role role-badge-admin" id="simRoleBadge">ADMIN CONSOLE</span>
             </div>
             <p class="subtitle">
-                Interactive administrator demonstration of how <strong>Redis In-Memory Atomic Gates</strong>, 
-                <strong>MongoDB Transactional Outbox</strong>, and <strong>Apache Kafka Event Streaming</strong> 
-                prevent database crashes and guarantee <strong>zero overselling</strong> during high-traffic flash sales.
+                Interactive administrator console to test high-demand ticket drops, inspect active seat holds,
+                review order events, and verify <strong>zero overselling</strong>.
             </p>
         </div>
         <div class="header-actions" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -25,24 +24,24 @@
     <!-- Live Telemetry Status Bar -->
     <div class="stats-grid simulation-stats" id="telemetryGrid">
         <div class="stat-card">
-            <span class="stat-label">1. Redis In-Memory Gate</span>
+            <span class="stat-label">1. Seat Reservation Guard</span>
             <span class="stat-value text-green" id="telemetryRedis">ONLINE</span>
-            <small class="meta-sub" id="telemetryPing">Sub-millisecond memory roundtrip</small>
+            <small class="meta-sub" id="telemetryPing">Live availability check</small>
         </div>
         <div class="stat-card">
-            <span class="stat-label">2. MongoDB Outbox Events</span>
+            <span class="stat-label">2. Order Events</span>
             <span class="stat-value" id="telemetryOutbox">...</span>
-            <small class="meta-sub" id="telemetryOutboxPending">0 pending relay / all dispatched</small>
+            <small class="meta-sub" id="telemetryOutboxPending">0 pending / all dispatched</small>
         </div>
         <div class="stat-card">
-            <span class="stat-label">3. Apache Kafka Cluster</span>
+            <span class="stat-label">3. Fulfillment Queue</span>
             <span class="stat-value text-orange" id="telemetryKafka">ACTIVE</span>
-            <small class="meta-sub">Topics: order-created (6 Partitions)</small>
+            <small class="meta-sub">Background order processing</small>
         </div>
         <div class="stat-card">
-            <span class="stat-label">4. Total Confirmed Orders</span>
+            <span class="stat-label">4. Total Orders</span>
             <span class="stat-value stat-revenue" id="telemetryOrders">...</span>
-            <small class="meta-sub">ACID committed in DB</small>
+            <small class="meta-sub">Recorded in system</small>
         </div>
     </div>
 
@@ -50,18 +49,18 @@
     <div class="pipeline-card">
         <div class="pipeline-header-flex">
             <div>
-                <h2>Architectural Pipeline: How Redis &amp; Kafka Are Used</h2>
-                <p class="subtitle">Click "Run Live Simulation" to watch a real purchase event travel across each distributed component, or test Redis &amp; Kafka directly.</p>
+                <h2>Booking Pipeline Trace</h2>
+                <p class="subtitle">Run a simulated purchase to watch each booking stage execute in real time.</p>
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                 <button id="runLiveTraceBtn" class="btn btn-primary btn-lg" onclick="triggerAnimatedTrace()">
-                    ▶️ Run Full Architecture Trace
+                    Run Full Trace
                 </button>
                 <button class="btn btn-outline btn-lg" onclick="runRedisDemo()" style="border-color: var(--color-orange-primary); color: var(--text-orange);">
-                    ⚡ Test Redis In-Memory Gate
+                    Test Seat Hold Burst
                 </button>
                 <button class="btn btn-outline btn-lg" onclick="runKafkaDemo()" style="border-color: var(--color-green-primary); color: var(--color-green-light);">
-                    📨 Test Apache Kafka Stream
+                    Test Order Queue
                 </button>
             </div>
         </div>
@@ -72,57 +71,57 @@
             <div class="pipe-node" id="node-1">
                 <div class="pipe-step-num">Step 1</div>
                 <div class="pipe-icon">🌐</div>
-                <div class="pipe-title">Client Browser</div>
-                <div class="pipe-tech">HTTP POST /api/orders</div>
-                <div class="pipe-detail">Rate Limiter Token Bucket</div>
+                <div class="pipe-title">Buyer Request</div>
+                <div class="pipe-tech">Checkout Submission</div>
+                <div class="pipe-detail">Request Rate Guard</div>
                 <div class="pipe-metric" id="metric-1">-</div>
             </div>
 
             <div class="pipe-arrow" id="arrow-1">&rarr;</div>
 
-            <!-- Node 2: Redis Atomic Gate -->
+            <!-- Node 2: Seat Hold -->
             <div class="pipe-node" id="node-2">
                 <div class="pipe-step-num">Step 2</div>
-                <div class="pipe-icon">⚡</div>
-                <div class="pipe-title">Redis In-Memory Gate</div>
-                <div class="pipe-tech">Atomic DECRBY &amp; RLock</div>
-                <div class="pipe-detail">&lt; 1ms In-Memory Guard</div>
+                <div class="pipe-icon">🎟️</div>
+                <div class="pipe-title">Seat Hold Gate</div>
+                <div class="pipe-tech">Live Inventory Guard</div>
+                <div class="pipe-detail">Prevents Double Booking</div>
                 <div class="pipe-metric" id="metric-2">-</div>
             </div>
 
             <div class="pipe-arrow" id="arrow-2">&rarr;</div>
 
-            <!-- Node 3: MongoDB Transactional Outbox -->
+            <!-- Node 3: Order Recording -->
             <div class="pipe-node" id="node-3">
                 <div class="pipe-step-num">Step 3</div>
                 <div class="pipe-icon">🗄️</div>
-                <div class="pipe-title">Transactional Outbox</div>
-                <div class="pipe-tech">MongoDB Replica-Set Tx</div>
-                <div class="pipe-detail">Order + Outbox in 1 Commit</div>
+                <div class="pipe-title">Order Record</div>
+                <div class="pipe-tech">Atomic Save</div>
+                <div class="pipe-detail">Order + Pending Event</div>
                 <div class="pipe-metric" id="metric-3">-</div>
             </div>
 
             <div class="pipe-arrow" id="arrow-3">&rarr;</div>
 
-            <!-- Node 4: Apache Kafka Broker -->
+            <!-- Node 4: Event Queue -->
             <div class="pipe-node" id="node-4">
                 <div class="pipe-step-num">Step 4</div>
                 <div class="pipe-icon">📨</div>
-                <div class="pipe-title">Apache Kafka Broker</div>
-                <div class="pipe-tech">Topic: order-created</div>
-                <div class="pipe-detail">Key-based Partitioning (6 Part.)</div>
+                <div class="pipe-title">Order Queue</div>
+                <div class="pipe-tech">Async Event Dispatch</div>
+                <div class="pipe-detail">Ordered by Show</div>
                 <div class="pipe-metric" id="metric-4">-</div>
             </div>
 
             <div class="pipe-arrow" id="arrow-4">&rarr;</div>
 
-            <!-- Node 5: Downstream Consumers -->
+            <!-- Node 5: Fulfillment -->
             <div class="pipe-node" id="node-5">
                 <div class="pipe-step-num">Step 5</div>
                 <div class="pipe-icon">👥</div>
-                <div class="pipe-title">Async Microservices</div>
-                <div class="pipe-tech">Idempotent Consumer Groups</div>
-                <div class="pipe-detail">Inventory &middot; Payment &middot; Mail</div>
+                <div class="pipe-title">Fulfillment</div>
+                <div class="pipe-tech">Background Workers</div>
+                <div class="pipe-detail">Seats &middot; Payment &middot; Notices</div>
                 <div class="pipe-metric" id="metric-5">-</div>
             </div>
         </div>
@@ -143,8 +142,8 @@
         <!-- Live Kafka Message JSON Payload Box -->
         <div id="kafkaPayloadCard" class="kafka-payload-card" style="display: none;">
             <div class="payload-header">
-                <span>📦 Real Apache Kafka Message Payload (<code id="kafkaTopicName">orders.v1</code>):</span>
-                <span class="badge-role role-badge-admin">JSON Serialized</span>
+                <span>Sample Event Payload (<code id="kafkaTopicName">orders</code>):</span>
+                <span class="badge-role role-badge-admin">JSON</span>
             </div>
             <pre class="json-code-block" id="kafkaPayloadJson"></pre>
         </div>
@@ -152,10 +151,10 @@
 
     <!-- Simulator Navigation Tabs -->
     <div class="admin-tabs simulation-tabs">
-        <button class="tab-btn active" onclick="switchSimTab('burstTab', this)">🚀 Concurrency Burst Stress Test (Why Redis?)</button>
-        <button class="tab-btn" onclick="switchSimTab('outboxTab', this)">🗄️ MongoDB Outbox Collection (Why Outbox?)</button>
-        <button class="tab-btn" onclick="switchSimTab('redisTab', this)">⚡ Live Redis Key Inspector</button>
-        <button class="tab-btn" onclick="switchSimTab('kafkaTab', this)">📨 Apache Kafka Topic Topology</button>
+        <button class="tab-btn active" onclick="switchSimTab('burstTab', this)">Burst Stress Test</button>
+        <button class="tab-btn" onclick="switchSimTab('outboxTab', this)">Order Events Log</button>
+        <button class="tab-btn" onclick="switchSimTab('redisTab', this)">Active Seat Holds</button>
+        <button class="tab-btn" onclick="switchSimTab('kafkaTab', this)">Queue Channels</button>
     </div>
 
     <!-- TAB 1: Concurrency Burst Test (Why Redis?) -->
@@ -190,11 +189,11 @@
                 </button>
 
                 <div class="sim-explainer-box">
-                    <h4>Why Redis is Required Here:</h4>
+                    <h4>What This Test Verifies:</h4>
                     <ul>
-                        <li><strong>In-Memory Atomic Gate:</strong> <code>DECRBY</code> happens in memory (< 1ms). Redis absorbs 10,000+ RPS without database strain.</li>
-                        <li><strong>Prevents Database Death:</strong> Only the 10 winners ever reach MongoDB. The other 90 buyers are rejected in memory at the edge.</li>
-                        <li><strong>Distributed Mutex Lock:</strong> Redisson <code>RLock</code> ensures two users never win the exact same seat code.</li>
+                        <li><strong>Exact Quota Enforcement:</strong> Simultaneous buyers compete for a fixed seat pool with zero overselling.</li>
+                        <li><strong>Fast Rejection:</strong> Requests beyond capacity are declined immediately without overloading storage.</li>
+                        <li><strong>Seat Exclusivity:</strong> Locking ensures two buyers never claim the same seat number.</li>
                     </ul>
                 </div>
             </div>
@@ -205,7 +204,7 @@
 
                 <div id="burstResultsEmpty" class="empty-state-box">
                     <div class="empty-icon">📊</div>
-                    <p>Click "Launch Flash Sale Burst Simulation" to fire concurrent threads against Redis.</p>
+                    <p>Click "Launch Flash Sale Burst Simulation" to simulate simultaneous buyers.</p>
                 </div>
 
                 <div id="burstResultsActive" style="display: none;">
@@ -223,7 +222,7 @@
                             <span class="m-val text-green" id="bmRps">1,560 RPS</span>
                         </div>
                         <div class="metric-pill">
-                            <span class="m-label">Redis Gate Passes</span>
+                            <span class="m-label">Seats Granted</span>
                             <span class="m-val text-green" id="bmWon">10</span>
                         </div>
                         <div class="metric-pill">
@@ -243,96 +242,95 @@
         </div>
     </div>
 
-    <!-- TAB 2: MongoDB Transactional Outbox Collection (Why Outbox?) -->
+    <!-- TAB 2: Order Events Log -->
     <div id="outboxTab" class="tab-content">
         <div class="sim-control-card mb-4">
             <div class="flex-between">
                 <div>
-                    <h3>MongoDB <code>outbox_events</code> Collection (Live Documents)</h3>
+                    <h3>Order Events Log</h3>
                     <p class="subtitle">
-                        Solves the <strong>Dual-Write Problem</strong>: Orders and Outbox rows commit in a single DB transaction.
-                        The Outbox Relay Worker polls rows with status <code>PENDING</code>, publishes to Kafka, and marks them <code>DISPATCHED</code>.
+                        Tracks each order event recorded alongside checkout and its background dispatch status.
                     </p>
                 </div>
-                <button class="btn btn-outline btn-sm" onclick="loadLiveOutbox()">🔄 Refresh Outbox</button>
+                <button class="btn btn-outline btn-sm" onclick="loadLiveOutbox()">Refresh Events</button>
             </div>
 
             <div class="table-responsive mt-3">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Outbox ID</th>
-                            <th>Aggregate</th>
+                            <th>Event ID</th>
+                            <th>Record</th>
                             <th>Event Type</th>
-                            <th>Relay Status</th>
+                            <th>Status</th>
                             <th>Created Timestamp</th>
-                            <th>Kafka Payload Preview</th>
+                            <th>Payload Preview</th>
                         </tr>
                     </thead>
                     <tbody id="outboxTableBody">
-                        <tr><td colspan="6">Loading Outbox table...</td></tr>
+                        <tr><td colspan="6">Loading events...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
 
-    <!-- TAB 3: Live Redis Key Inspector -->
+    <!-- TAB 3: Active Seat Holds -->
     <div id="redisTab" class="tab-content">
         <div class="sim-control-card mb-4">
             <div class="flex-between">
                 <div>
-                    <h3>Live Redis In-Memory Key Inspector</h3>
-                    <p class="subtitle">Live inspection of all Redis keys currently holding inventory counters, seat locks, and reservation TTL hashes.</p>
+                    <h3>Active Seat Holds</h3>
+                    <p class="subtitle">Live inspection of active inventory counters, seat locks, and temporary reservation holds.</p>
                 </div>
-                <button class="btn btn-outline btn-sm" onclick="loadLiveRedisKeys()">🔄 Scan Redis Keys</button>
+                <button class="btn btn-outline btn-sm" onclick="loadLiveRedisKeys()">Refresh Holds</button>
             </div>
 
             <div class="table-responsive mt-3">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Redis Key Name</th>
-                            <th>Data Structure</th>
+                            <th>Hold Key</th>
+                            <th>Type</th>
                             <th>TTL Remaining</th>
                             <th>Current Value</th>
-                            <th>Architectural Purpose</th>
+                            <th>Purpose</th>
                         </tr>
                     </thead>
                     <tbody id="redisTableBody">
-                        <tr><td colspan="5">Scanning Redis memory...</td></tr>
+                        <tr><td colspan="5">Loading active holds...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
 
-    <!-- TAB 4: Apache Kafka Topic Topology -->
+    <!-- TAB 4: Queue Channels -->
     <div id="kafkaTab" class="tab-content">
         <div class="sim-control-card mb-4">
-            <h3>Apache Kafka Cluster &amp; Consumer Groups</h3>
-            <p class="subtitle">Partitioned event-driven architecture decoupling synchronous user checkouts from slow downstream services.</p>
+            <h3>Fulfillment Queue Channels</h3>
+            <p class="subtitle">Background channels decoupling checkout from seat finalization, payment, and ticket notices.</p>
 
             <div class="table-responsive mt-3">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Topic Name</th>
-                            <th>Partitions</th>
+                            <th>Channel</th>
+                            <th>Lanes</th>
                             <th>Replicas</th>
-                            <th>Active Consumer Groups</th>
-                            <th>Role in Flash Sale Architecture</th>
+                            <th>Active Workers</th>
+                            <th>Role</th>
                         </tr>
                     </thead>
                     <tbody id="kafkaTableBody">
-                        <tr><td colspan="5">Loading Kafka metadata...</td></tr>
+                        <tr><td colspan="5">Loading queue metadata...</td></tr>
                     </tbody>
                 </table>
             </div>
 
             <div class="sim-explainer-box mt-4">
-                <h4>Why Key-Based Partitioning Matters in Kafka:</h4>
-                <p>Events on <code>order-created</code> are keyed by <strong>Show ID</strong>. This guarantees that all ticket purchases for a specific concert show are written to the <strong>exact same partition</strong>, maintaining strict sequential ordering while different shows process concurrently across other partitions.</p>
+                <h4>Why Ordering Matters:</h4>
+                <p>Order events are grouped by show so purchases for the same event are processed strictly in order while different shows proceed in parallel.</p>
             </div>
         </div>
     </div>
@@ -444,7 +442,7 @@ async function loadLiveRedisKeys() {
         if (res.ok) {
             const keys = await res.json();
             if (keys.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5">No active keys found in Redis. Seed a show to create keys.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5">No active holds found. Create a show or reservation to populate holds.</td></tr>';
                 return;
             }
             tbody.innerHTML = keys.map(k => `
@@ -458,7 +456,7 @@ async function loadLiveRedisKeys() {
             `).join('');
         }
     } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="5" class="error">Failed to scan Redis keys.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="error">Failed to load active holds.</td></tr>';
     }
 }
 
@@ -469,7 +467,7 @@ async function loadLiveOutbox() {
         if (res.ok) {
             const rows = await res.json();
             if (rows.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6">No outbox events in database yet. Run a purchase to generate outbox rows.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6">No order events recorded yet. Place a booking to generate events.</td></tr>';
                 return;
             }
             tbody.innerHTML = rows.map(r => `
@@ -484,7 +482,7 @@ async function loadLiveOutbox() {
             `).join('');
         }
     } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="6" class="error">Failed to load Outbox rows.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="error">Failed to load order events.</td></tr>';
     }
 }
 
@@ -497,7 +495,7 @@ async function loadKafkaMetadata() {
             tbody.innerHTML = topics.map(t => `
                 <tr>
                     <td><strong class="text-orange">\${escapeHtml(t.name)}</strong></td>
-                    <td><span class="badge-role role-badge-admin">\${t.partitions} Partitions</span></td>
+                    <td><span class="badge-role role-badge-admin">\${t.partitions} Lanes</span></td>
                     <td>\${t.replicas}</td>
                     <td><code>\${escapeHtml(t.consumerGroups)}</code></td>
                     <td><small class="text-muted">\${escapeHtml(t.purpose)}</small></td>
@@ -505,7 +503,7 @@ async function loadKafkaMetadata() {
             `).join('');
         }
     } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="5" class="error">Failed to load Kafka topics.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="error">Failed to load queue channels.</td></tr>';
     }
 }
 
@@ -582,9 +580,9 @@ async function triggerAnimatedTrace() {
                         seatCode: result.seatCode,
                         seatQuantity: 1,
                         amount: 50.00,
-                        kafkaTopic: "orders.v1",
-                        partition: 2,
-                        outboxStatus: "DISPATCHED",
+                        eventChannel: "orders.v1",
+                        lane: 2,
+                        status: "DISPATCHED",
                         timestamp: new Date().toISOString()
                     }, null, 2);
                 }
@@ -605,7 +603,7 @@ async function triggerAnimatedTrace() {
         alert('Trace error: ' + e.message);
     } finally {
         btn.disabled = false;
-        btn.textContent = '▶️ Run Full Architecture Trace';
+        btn.textContent = 'Run Full Trace';
     }
 }
 
@@ -618,7 +616,7 @@ async function triggerBurstSimulation() {
     const seats = parseInt(document.getElementById('burstSeats').value, 10);
 
     btn.disabled = true;
-    btn.textContent = '⚡ Firing ' + users + ' Concurrent Threads into Redis...';
+    btn.textContent = 'Running ' + users + ' Concurrent Requests...';
 
     const redisNode = document.getElementById('node-2');
     if (redisNode) redisNode.classList.add('node-pulse');
@@ -643,7 +641,7 @@ async function triggerBurstSimulation() {
             const badge = document.getElementById('oversellBadge');
             if (result.zeroOversellingVerified) {
                 badge.className = 'oversell-verification-banner banner-success';
-                badge.textContent = '🛡️ Zero Overselling Guarantee: VERIFIED! (' + result.successfulReservations + ' tickets allocated, ' + result.rejectedOversold + ' rejected before DB)';
+                badge.textContent = 'Zero Overselling Verified (' + result.successfulReservations + ' granted, ' + result.rejectedOversold + ' declined)';
             } else {
                 badge.className = 'oversell-verification-banner banner-fail';
                 badge.textContent = '⚠️ Overselling Detected in test!';

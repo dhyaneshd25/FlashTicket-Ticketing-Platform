@@ -47,7 +47,7 @@
 
             <div class="hold-timer-box">
                 <span class="timer-icon">⏱️</span>
-                <span>Seats soft-held in Redis for: <strong id="holdTimer">09:59</strong></span>
+                <span>Seats held for: <strong id="holdTimer">09:59</strong></span>
             </div>
 
             <div class="order-id-meta">
@@ -97,7 +97,7 @@
             <div id="upiView" class="payment-method-view">
                 <div class="form-group">
                     <label>Demo UPI ID / Virtual Address</label>
-                    <input type="text" value="user@flashticket" readonly>
+                    <input type="text" value="user@ticketman" readonly>
                     <small class="text-muted">Instant mock authorization enabled.</small>
                 </div>
             </div>
@@ -120,7 +120,7 @@
         <h2>Your Tickets Are Ready!</h2>
         <p>Payment of <strong>$${order.totalAmount}</strong> was confirmed.</p>
         <div class="ticket-stub">
-            <div class="stub-header">⚡ FLASHTICKET DIGITAL PASS</div>
+            <div class="stub-header">TICKETMAN ADMIT PASS</div>
             <div class="stub-title"><c:out value="${show != null ? show.title : 'Event Show'}"/></div>
             <div class="stub-meta">
                 Seats: ${order.seatQuantity} <c:if test="${order.seatCodes != null && !order.seatCodes.isEmpty()}">(<c:out value="${order.seatCodes}"/>)</c:if> &middot; Venue: <c:out value="${show != null ? show.venue : 'Main Arena'}"/>

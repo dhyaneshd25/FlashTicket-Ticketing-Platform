@@ -5,7 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FlashTicket - High Throughput Flash Sales</title>
+    <title>Ticketman - Live Event Box Office</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -15,7 +15,7 @@
 <body>
 <header class="site-header">
     <div class="header-content">
-        <a class="brand" href="${pageContext.request.contextPath}/">⚡ FlashTicket</a>
+        <a class="brand" href="${pageContext.request.contextPath}/">Ticketman</a>
 
         <!-- Desktop Navigation Bar (Visible on desktop > 992px) -->
         <nav class="nav-links desktop-nav" id="desktopNavLinks">
@@ -39,7 +39,7 @@
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <aside class="mobile-sidebar" id="mobileSidebar" aria-label="Mobile Navigation Drawer">
     <div class="sidebar-header">
-        <a class="brand sidebar-brand" href="${pageContext.request.contextPath}/">⚡ FlashTicket</a>
+        <a class="brand sidebar-brand" href="${pageContext.request.contextPath}/">Ticketman</a>
         <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close navigation menu">&times;</button>
     </div>
 
@@ -122,7 +122,7 @@ function initNavigation() {
             }
             if (role === 'ROLE_ADMIN') {
                 desktopRoleHtml += '<a href="' + contextPath + '/admin" class="nav-item nav-admin">Admin Panel</a>';
-                desktopRoleHtml += '<a href="' + contextPath + '/simulation" class="nav-item nav-simulator-pill"><span class="sim-pulse-dot"></span>🔬 Kafka &amp; Redis Simulation</a>';
+                desktopRoleHtml += '<a href="' + contextPath + '/simulation" class="nav-item nav-simulator-pill"><span class="sim-pulse-dot"></span>System Simulation</a>';
             }
             if (desktopRoleNavLinks) desktopRoleNavLinks.innerHTML = desktopRoleHtml;
 
@@ -182,7 +182,7 @@ function initNavigation() {
                     sidebarAdminLinks.innerHTML =
                         '<a href="' + contextPath + '/simulation" class="sidebar-nav-item sidebar-item-sim">' +
                             '<span class="sidebar-nav-icon">🔬</span>' +
-                            '<span class="sidebar-nav-text">Kafka &amp; Redis Simulation</span>' +
+                            '<span class="sidebar-nav-text">System Simulation</span>' +
                             '<span class="sim-pulse-dot"></span>' +
                         '</a>';
                     sidebarAdminSection.style.display = 'block';
@@ -196,7 +196,7 @@ function initNavigation() {
                     '<button onclick="handleLogout()" class="sidebar-logout-btn">' +
                         '<span>🚪</span> Log Out' +
                     '</button>' +
-                    '<div class="sidebar-engine-note">⚡ FlashTicket • High Throughput</div>';
+                    '<div class="sidebar-engine-note">Ticketman &bull; Box Office</div>';
             }
 
             return;
@@ -216,8 +216,8 @@ function initNavigation() {
     if (sidebarUserCard) {
         sidebarUserCard.innerHTML =
             '<div class="sidebar-guest-card">' +
-                '<div class="sidebar-guest-title">⚡ Welcome to FlashTicket</div>' +
-                '<p class="sidebar-guest-sub">Experience high-throughput flash ticket sales powered by Redis and Kafka.</p>' +
+                '<div class="sidebar-guest-title">Welcome to Ticketman</div>' +
+                '<p class="sidebar-guest-sub">Reserve your seats for upcoming concerts, theater, and live events.</p>' +
             '</div>';
     }
 

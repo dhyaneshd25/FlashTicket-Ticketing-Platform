@@ -123,7 +123,7 @@ async function handleCreateShow(e) {
         });
 
         if (res.status === 201) {
-            alertBox.textContent = '🎉 Show created and Redis inventory seeded successfully!';
+            alertBox.textContent = 'Show created and seat inventory is now live!';
             alertBox.className = 'alert alert-success';
             alertBox.style.display = 'block';
             document.getElementById('createShowForm').reset();

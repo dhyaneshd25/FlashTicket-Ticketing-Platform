@@ -9,7 +9,7 @@
     </div>
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
         <a href="${pageContext.request.contextPath}/simulation" class="btn btn-primary" style="background: var(--gradient-orange); border: none;">
-            ⚡ Kafka &amp; Redis Simulation
+            System Simulation
         </a>
         <a href="${pageContext.request.contextPath}/organizer" class="btn btn-outline">+ Create Show</a>
     </div>
@@ -20,12 +20,12 @@
     <div class="flex-between">
         <div>
             <div class="flex-align-gap" style="margin-bottom: 6px;">
-                <h3 style="margin: 0; color: #ffffff;">⚡ High-Throughput Architecture Simulation (Admin Access)</h3>
+                <h3 style="margin: 0; color: #ffffff;">High-Traffic Simulation (Admin Access)</h3>
                 <span class="badge-role role-badge-admin">ADMIN PRIVILEGE</span>
             </div>
             <p class="text-muted" style="margin: 0; font-size: 14px; line-height: 1.5;">
-                As an <strong>Administrator</strong>, you have full privileges to test flash sale concurrency bursts, inspect live <strong>Redis In-Memory Atomic Gates</strong>, 
-                monitor the <strong>MongoDB Transactional Outbox</strong>, and trace partitioned <strong>Apache Kafka Streams</strong> (6 partitions, consumer groups).
+                As an <strong>Administrator</strong>, you can run burst booking tests, inspect active seat holds,
+                review pending order events, and trace background fulfillment queues.
             </p>
         </div>
         <div style="display: flex; gap: 10px; margin-top: 8px;">
@@ -66,7 +66,7 @@
     <button class="tab-btn" onclick="switchTab('ordersTab', this)">All Orders</button>
     <button class="tab-btn" onclick="switchTab('showsTab', this)">Show Inventory</button>
     <button class="tab-btn" onclick="window.location.href='${pageContext.request.contextPath}/simulation'" style="color: var(--text-orange); font-weight: 700;">
-        ⚡ Kafka &amp; Redis Simulation Console ➔
+        System Simulation Console &rarr;
     </button>
 </div>
 

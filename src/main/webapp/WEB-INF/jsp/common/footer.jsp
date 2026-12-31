@@ -1,6 +1,6 @@
 </main>
 <footer class="site-footer">
-    <p>FlashTicket &mdash; Modular Monolith demo (Spring Boot + Redis + Kafka + JSP)</p>
+    <p>&copy; <%= java.time.Year.now().getValue() %> Ticketman. All rights reserved.</p>
 </footer>
 </body>
 </html>

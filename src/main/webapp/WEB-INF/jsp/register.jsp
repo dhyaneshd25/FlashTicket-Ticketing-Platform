@@ -5,7 +5,7 @@
 <div class="auth-wrapper">
     <div class="auth-card">
         <h2>Create an Account</h2>
-        <p class="subtitle">Join FlashTicket to access live flash sales or publish shows.</p>
+        <p class="subtitle">Join Ticketman to reserve seats for live shows or publish events.</p>
 
         <div id="authAlert" class="alert alert-error" style="display: none;"></div>
 

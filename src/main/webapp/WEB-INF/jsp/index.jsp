@@ -27,7 +27,7 @@
     </c:forEach>
 
     <c:if test="${empty shows}">
-        <p>No shows configured yet. Insert a row into <code>event_shows</code> to get started (see README).</p>
+        <p>No upcoming shows available right now. Check back soon.</p>
     </c:if>
 </div>
 

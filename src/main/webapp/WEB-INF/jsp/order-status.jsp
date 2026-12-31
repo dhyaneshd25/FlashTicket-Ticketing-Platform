@@ -3,7 +3,7 @@
 
 <div class="order-status-wrapper">
     <h1>Live Order Status</h1>
-    <p class="subtitle">Real-time status updates from the transactional outbox and payment service.</p>
+    <p class="subtitle">Live status updates for your reservation and payment.</p>
 
     <div class="order-status-panel" data-order-id="${orderId}">
         <div class="status-header">
@@ -17,7 +17,7 @@
         </div>
 
         <div id="paymentPendingAction" style="display: none; margin-top: 20px;">
-            <p class="text-muted">Seats are held in Redis. Please complete payment to confirm your booking:</p>
+            <p class="text-muted">Your seats are held. Please complete payment to confirm your booking:</p>
             <a href="${pageContext.request.contextPath}/orders/${orderId}/payment" class="btn btn-primary btn-block">
                 💳 Go to Demo Payment Screen &rarr;
             </a>

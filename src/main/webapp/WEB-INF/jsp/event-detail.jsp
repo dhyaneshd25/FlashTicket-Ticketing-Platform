@@ -60,7 +60,7 @@
                 <div class="matrix-scroll-wrapper">
                     <div id="seatMatrixGrid" class="seat-grid-container">
                         <div class="matrix-loading">
-                            <span class="spinner"></span> Loading real-time seat availability from Redis &amp; MongoDB...
+                            <span class="spinner"></span> Loading real-time seat availability...
                         </div>
                     </div>
                 </div>

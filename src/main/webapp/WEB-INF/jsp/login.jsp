@@ -4,7 +4,7 @@
 
 <div class="auth-wrapper">
     <div class="auth-card">
-        <h2>Sign In to FlashTicket</h2>
+        <h2>Sign In to Ticketman</h2>
         <p class="subtitle">Access flash sales, reserve your seats, and track orders.</p>
 
         <c:if test="${registered}">
